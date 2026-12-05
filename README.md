@@ -128,4 +128,4 @@ Report bugs, suggest features, or send a patch. [GitHub Issues](https://github.c
 
 ## License
 
-Qridge is released under the Apache License 2.0. SCP: Secret Laboratory, Unity, EXILED, and LabAPI are subject to their respective terms. [Apache License 2.0](LICENSE)
+Qridge is released under the Apache License 2.0. SCP: Secret Laboratory, Unity, EXILED, and LabAPI are subject to their respective terms. [Apache License 2.0](LICENSE).
