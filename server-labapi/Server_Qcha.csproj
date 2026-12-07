@@ -82,7 +82,7 @@
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="YamlDotNet"><HintPath>$(ScpslReferences)/YamlDotNet.dll</HintPath><Private>false</Private></Reference>
     <PackageReference Include="Lib.Harmony" Version="2.4.3" GeneratePathProperty="true" />
-    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
   </ItemGroup>
   <Target Name="CopyGameAdminDependency" AfterTargets="Build">
     <ItemGroup>
