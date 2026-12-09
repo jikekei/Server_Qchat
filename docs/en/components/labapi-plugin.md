@@ -20,9 +20,9 @@ The LabAPI plugin connects an SCP:SL game server to the Server_Qcha bot. It is t
 | Component | Requirement |
 | --- | --- |
 | Target framework | .NET Framework 4.8 (`net48`) |
-| Plugin API | LabAPI 1.1.7 |
+| Plugin API | LabAPI 1.1.7 (stable) or bundled LabAPI 1.2.0 (15.0 Public Beta) |
 | Base class | `LabApi.Loader.Features.Plugins.Plugin<Config>` |
-| References | LabAPI NuGet package and local game assemblies from `SCPSL_Data/Managed` |
+| References | LabAPI NuGet package for stable, bundled LabAPI for the beta, and local game assemblies from `SCPSL_Data/Managed` |
 
 Install the SCP:SL Dedicated Server through Steam and set `SCPSL_REFERENCES` to the server's `SCPSL_Data/Managed` directory. The official [`Northwood.LabAPI`](https://www.nuget.org/packages/Northwood.LabAPI) NuGet package supplies the LabAPI API; game assemblies are read locally and are not committed to this repository.
 
@@ -32,7 +32,13 @@ dotnet restore server-labapi/Server_Qcha.csproj
 dotnet build server-labapi/Server_Qcha.csproj -c Release
 ```
 
-The output is `server-labapi/bin/Release/Server_Qcha.dll` (approximately 35 KB; the plugin does not copy game dependencies). The LabAPI project uses the SDK-style project format, so both `dotnet build` and MSBuild work. The EXILED project uses a legacy project format and requires MSBuild or Visual Studio.
+The output is `server-labapi/bin/Release/Server_Qcha.dll` (deploy with its matching dependencies/ folder; game assemblies are not included). The LabAPI project uses the SDK-style project format, so both `dotnet build` and MSBuild work. The EXILED project uses a legacy project format and requires MSBuild or Visual Studio.
+
+### SCP:SL 15.0 Public Beta
+
+Point `SCPSL_REFERENCES` to the **15.0 beta server's** `SCPSL_Data/Managed` directory. The build uses the bundled LabAPI and `Northwood.SCPSL.dll`; the stable-server build path is unchanged. Use separate, empty output directories for beta and stable builds.
+
+Install `Server_Qcha.dll` in `LabAPI/plugins/<server-port>/` and the DLLs from the matching `dependencies/` bundle in `LabAPI/dependencies/<server-port>/`. Do not reuse the older dependency bundle or copy the game's assemblies. Bot configuration and the wire protocol are unchanged.
 
 ## Install
 

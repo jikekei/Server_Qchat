@@ -146,9 +146,12 @@ namespace SocketServer
             if (Round.Duration.TotalSeconds >= 60)
                 return "拒绝：回合开始超过60秒";
 
-            // EXILED: Round.Restart(false) → LabAPI: (是否快速重启, 是否覆盖回合结束动作, 覆盖后的动作)
-            // overrideRestartAction = false 表示沿用服务器自身配置的回合结束动作，等价于旧行为。
+            // Both variants honor the configured round-end action.
+#if SCPSL_15
+            Round.Restart();
+#else
             Round.Restart(false, false, ServerStatic.NextRoundAction.DoNothing);
+#endif
             return "回合重启成功";
         }
 

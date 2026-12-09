@@ -22,9 +22,9 @@ SCPSL 服务端插件：把游戏服与 QQ 机器人后台双向打通。
 | 项目 | 值 |
 |---|---|
 | 目标框架 | .NET Framework 4.8（`net48`） |
-| 插件 API | LabAPI **1.1.7** |
+| 插件 API | 稳定版 LabAPI **1.1.7**；15.0 Public Beta 随服的 LabAPI **1.2.0** |
 | 插件基类 | `LabApi.Loader.Features.Plugins.Plugin<Config>` |
-| 编译引用 | LabAPI NuGet 包；游戏程序集取自本机 `SCPSL_Data/Managed` 目录（不提交到仓库） |
+| 编译引用 | 稳定版用 LabAPI NuGet 包；15.0 用随服的 LabAPI；游戏程序集取自本机 `SCPSL_Data/Managed` 目录（不提交到仓库） |
 
 ### 编译准备
 
@@ -42,12 +42,18 @@ dotnet build server-labapi/Server_Qcha.csproj -c Release
 dotnet build server-labapi/Server_Qcha.csproj -c Release
 ```
 
-产物：`server-labapi/bin/Release/Server_Qcha.dll`（约 35 KB，单文件，不含依赖副本）。
+产物：`server-labapi/bin/Release/Server_Qcha.dll`（部署时还需配套的 dependencies/；不包含游戏程序集）。
 
 也可以打开 `server/Server_Qcha.Server.sln` —— 里面同时挂了 EXILED 版和 LabAPI 版两个项目，方便对照。
 
 > EXILED 版用的是旧式 csproj，只能用 MSBuild / Visual Studio 构建；
 > 本目录是 SDK 风格 csproj，`dotnet build` 与 MSBuild 都可以。
+
+### SCP:SL 15.0 Public Beta
+
+将 `SCPSL_REFERENCES` 指向 **15.0 测试服**的 `SCPSL_Data/Managed` 后，项目会使用该版本自带的 LabAPI 和 `Northwood.SCPSL.dll`。稳定版的构建方式不变。测试版与稳定版请构建到不同的空目录，避免混用 DLL。
+
+部署时，将 `Server_Qcha.dll` 放到 `LabAPI/plugins/<服务器端口>/`，将同一构建产物的 `dependencies/` 内 DLL 放到 `LabAPI/dependencies/<服务器端口>/`。不要沿用旧构建的依赖包，也不要额外复制游戏自带的程序集。QQ 机器人端配置及通信协议不变。
 
 ## 部署
 

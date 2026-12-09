@@ -33,6 +33,8 @@
 
     <!-- Set SCPSL_REFERENCES to SCPSL_Data/Managed in a local, licensed server installation. -->
     <ScpslReferences Condition="'$(ScpslReferences)' == ''">$(SCPSL_REFERENCES)</ScpslReferences>
+      <Scpsl15 Condition="'$(Scpsl15)' == '' and Exists('$(ScpslReferences)\Northwood.SCPSL.dll')">true</Scpsl15>
+    <DefineConstants Condition="'$(Scpsl15)' == 'true'">$(DefineConstants);SCPSL_15</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
@@ -40,8 +42,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Northwood.LabAPI" Version="1.1.7" />
-    <Reference Include="Assembly-CSharp">
+    <PackageReference Include="Northwood.LabAPI" Version="1.1.7" Condition="'$(Scpsl15)' != 'true'" />
+    <Reference Include="LabApi" Condition="'$(Scpsl15)' == 'true'" HintPath="$(ScpslReferences)\LabApi.dll" Private="false" />
+    <Reference Include="Northwood.SCPSL" Condition="'$(Scpsl15)' == 'true'" HintPath="$(ScpslReferences)\Northwood.SCPSL.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" Condition="'$(Scpsl15)' != 'true'">
       <HintPath>$(ScpslReferences)\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
@@ -84,6 +88,14 @@
     <PackageReference Include="Lib.Harmony" Version="2.4.3" GeneratePathProperty="true" />
     <PackageReference Include="MySqlConnector" Version="2.6.2" />
   </ItemGroup>
+  <!-- The beta Mono host already ships these assemblies; use its copies instead of the NuGet ones. -->
+  <ItemGroup Condition="'$(Scpsl15)' == 'true'">
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="8.0.0" ExcludeAssets="compile;runtime" />
+    <PackageReference Include="System.Memory" Version="4.5.5" ExcludeAssets="compile;runtime" />
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces" HintPath="$(ScpslReferences)\Microsoft.Bcl.AsyncInterfaces.dll" Private="false" />
+    <Reference Include="System.Memory" HintPath="$(ScpslReferences)\System.Memory.dll" Private="false" />
+  </ItemGroup>
+
   <Target Name="CopyGameAdminDependency" AfterTargets="Build">
     <ItemGroup>
       <DatabaseDependency Include="@(RuntimeCopyLocalItems)"
@@ -91,6 +103,10 @@
                                      '%(RuntimeCopyLocalItems.NuGetPackageId)' != 'Northwood.LabAPI' and
                                      '%(RuntimeCopyLocalItems.NuGetPackageId)' != 'Lib.Harmony' and
                                      '%(RuntimeCopyLocalItems.NuGetPackageId)' != 'YamlDotNet'" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(Scpsl15)' == 'true'">
+      <DatabaseDependency Remove="@(DatabaseDependency)"
+                          Condition="Exists('$(ScpslReferences)/%(DatabaseDependency.Filename)%(DatabaseDependency.Extension)')" />
     </ItemGroup>
     <MakeDir Directories="$(TargetDir)dependencies" />
     <Copy SourceFiles="$(PkgLib_Harmony)/lib/net48/0Harmony.dll" DestinationFolder="$(TargetDir)dependencies" />
