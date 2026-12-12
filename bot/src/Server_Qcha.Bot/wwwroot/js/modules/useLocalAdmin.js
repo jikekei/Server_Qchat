@@ -721,7 +721,7 @@ async function localSendCommand(command = local.command) {
 const updateDialog = reactive({
   loading: false, submitting: false,
   serverId: '', serverName: '',
-  form: { betaBranch: '', restartAfter: true, validate: true, mode: 'auto' },
+  form: { betaBranch: 'public', betaPassword: '', restartAfter: true, validate: true, mode: 'auto' },
   status: null,
   acting: '',
   requestingVersion: false,
@@ -731,14 +731,14 @@ const updateLogRef = ref(null);
 const updateManagement = reactive({ visible: false, tab: 'single' });
 const batchUpdate = reactive({
   loading: false, acting: false, status: null, error: '',
-  serverIds: [], mode: 'auto', branch: '', validate: false,
+  serverIds: [], mode: 'auto', betaBranch: '', betaPassword: '', validate: false,
 });
 let batchTimer = null;
 const updatePlans = reactive({
   loading: false, saving: '', deleting: '', error: '', data: null,
   forms: {
-    daily: { serverIds: [], dailyAt: '03:00', autoUpdate: false, mode: 'auto', error: '' },
-    appointment: { serverIds: [], updateAt: null, mode: 'auto', error: '' },
+    daily: { serverIds: [], betaBranch: '', betaPassword: '', dailyAt: '03:00', autoUpdate: false, mode: 'auto', error: '' },
+    appointment: { serverIds: [], betaBranch: '', betaPassword: '', updateAt: null, mode: 'auto', error: '' },
   },
 });
 const UPDATE_PLAN_TABS = [
@@ -820,12 +820,22 @@ async function onUpdateManagementTab(tab) {
   }
 }
 
+function branchError(form) {
+  const status = updateDialog.status;
+  const locked = name => status?.branches?.some(b => b.name.toLowerCase() === name?.toLowerCase() && b.passwordRequired);
+  if (!form.betaBranch && form.serverIds?.some(id => locked(status?.defaultBranches?.[id])))
+    return '所选服务器的默认分支需要密码，请明确选择该分支并输入密码';
+  if (locked(form.betaBranch) && !form.betaPassword.trim()) return '请输入分支密码';
+  return '';
+}
+
 async function saveUpdatePlan(kind) {
   const form = updatePlans.forms[kind];
   if (!form || updatePlans.saving || !form.serverIds.length) return;
   const daily = kind === 'daily';
   const appointment = form.updateAt;
-  form.error = '';
+  form.error = branchError(form);
+  if (form.error) return;
   if (daily && !form.dailyAt) {
     form.error = '请选择每日检查时间';
     return;
@@ -849,9 +859,12 @@ async function saveUpdatePlan(kind) {
         dailyAt: daily ? form.dailyAt : null,
         updateAt: daily ? null : appointment.toISOString(),
         autoUpdate,
+        betaBranch: form.betaBranch || null,
+        betaPassword: form.betaPassword || null,
         mode: form.mode,
       }),
     });
+    form.betaPassword = '';
     ElMessage.success('更新计划已保存');
     await loadUpdatePlans();
   } catch (error) {
@@ -912,12 +925,16 @@ async function openUpdateManagement() {
 }
 
 function closeUpdateManagement() {
+  for (const form of [updateDialog.form, batchUpdate, ...Object.values(updatePlans.forms)])
+    form.betaPassword = '';
   stopBatchPolling();
   if (!updateActive.value) stopUpdatePolling();
 }
 
 async function submitBatchUpdate() {
   if (batchUpdate.acting || batchUpdate.loading || !batchUpdate.serverIds.length || batchUpdate.status?.active) return;
+  batchUpdate.error = branchError(batchUpdate);
+  if (batchUpdate.error) return;
   batchUpdate.acting = true;
   try {
     if (batchUpdate.mode === 'now') {
@@ -929,9 +946,11 @@ async function submitBatchUpdate() {
       method: 'POST',
       body: JSON.stringify({
         serverIds: batchUpdate.serverIds,
-        update: { mode: batchUpdate.mode, betaBranch: batchUpdate.branch.trim() || null, validate: batchUpdate.validate },
+        update: { mode: batchUpdate.mode, betaBranch: batchUpdate.betaBranch || null,
+          betaPassword: batchUpdate.betaPassword || null, validate: batchUpdate.validate },
       }),
     });
+    batchUpdate.betaPassword = '';
     batchUpdate.status = result.status;
     batchUpdate.error = '';
     scheduleBatchPolling();
@@ -1036,7 +1055,10 @@ function startUpdatePolling() {
 const updateVersionBranch = computed(() => updateDialog.form.betaBranch.trim() || 'public');
 const updateVersion = computed(() => {
   const version = updateDialog.status?.version;
-  return version?.branch.toLowerCase() === updateVersionBranch.value.toLowerCase() ? version : null;
+  const name = updateVersionBranch.value.toLowerCase();
+  if (version?.branch.toLowerCase() === name) return version;
+  const branch = updateDialog.status?.branches?.find(b => b.name.toLowerCase() === name);
+  return branch ? { latestBuildId: branch.buildId } : null;
 });
 
 async function checkUpdateVersion() {
@@ -1069,14 +1091,14 @@ async function loadSingleUpdate() {
     if (id !== updateDialog.serverId || !updateManagement.visible) return;
     updateDialog.status = st;
     const branch = (st.active && st.betaBranch) || st.defaultBetaBranch;
-    updateDialog.form.betaBranch = branch && branch !== 'public' ? branch : '';
+    updateDialog.form.betaBranch = branch || 'public';
     if (!st.active) {
       updateDialog.form.restartAfter = localRunning.value;
       updateDialog.form.validate = !st.sharedInstallServers?.length && st.validate !== false;
       updateDialog.form.mode = st.defaultMode || 'auto';
     }
     if (st.active || st.version?.checking) startUpdatePolling();
-    else if (st.installDirectoryExists && !st.steamCmdError) void checkUpdateVersion();
+    if (!st.version?.checking && !st.steamCmdError) void checkUpdateVersion();
   } catch (e) {
     ElMessage.error(e.message);
   } finally {
@@ -1129,6 +1151,8 @@ async function updateAction(action) {
 }
 
 async function submitUpdate() {
+  const error = branchError(updateDialog.form);
+  if (error) { ElMessage.error(error); return; }
   const name = updateDialog.serverName;
   const branch = (updateDialog.form.betaBranch || '').trim();
   const running = localRunning.value && local.selectedId === updateDialog.serverId;
@@ -1159,12 +1183,14 @@ async function submitUpdate() {
       method: 'POST',
       body: JSON.stringify({
         betaBranch: branch,
+        betaPassword: updateDialog.form.betaPassword || null,
         restartAfter: !!updateDialog.form.restartAfter,
         validate: !!updateDialog.form.validate,
         mode: updateDialog.form.mode || 'auto',
       }),
     });
     if (r.status) updateDialog.status = r.status;
+    updateDialog.form.betaPassword = '';
     ElMessage.success(r.response || '已开始更新');
     startUpdatePolling();
     await fetchUpdateStatus();

@@ -55,6 +55,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
     private readonly SemaphoreSlim _steamCmdLock = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
     private readonly Dictionary<string, LocalUpdateVersion> _versions = new(StringComparer.OrdinalIgnoreCase);
+    private volatile SteamBranch[] _branches = [];
     private readonly object _versionGate = new();
     private readonly object _installGate = new();
     private readonly object _batchGate = new();
@@ -131,6 +132,9 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         if (branchError is not null)
             return Fail(branchError, instance);
 
+        if (BranchPasswordError(branch, request.BetaPassword) is { } passwordError)
+            return Fail(passwordError, instance);
+
         string mode = NormalizeMode(request.Mode ?? _options.UpdateDefaultMode, out string? modeError);
         if (modeError is not null)
             return Fail(modeError, instance);
@@ -148,6 +152,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
             ServerId = instance.Id,
             StartedAt = DateTime.Now,
             BetaBranch = branch,
+            BetaPassword = branch is null ? null : request.BetaPassword,
             Validate = request.Validate ?? _options.UpdateValidate,
             RestartAfter = request.RestartAfter ?? wasRunning,
             RequestedMode = mode,
@@ -198,6 +203,9 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         {
             var instance = _manager.Find(id);
             if (instance is null) return new(false, $"服务器不存在：{id}", null);
+            var branch = ResolveBranch(request.Update?.BetaBranch, instance.Definition, out var error);
+            error ??= BranchPasswordError(branch, request.Update?.BetaPassword);
+            if (error is not null) return new(false, error, null);
             items.Add(new(instance.Id, instance.Name, "batchQueued"));
         }
 
@@ -525,16 +533,18 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
                     await process.WaitForExitAsync(token);
                     var output = await stdout;
                     await stderr;
-                    string? build = ReadBranchBuildId(output, _options.SteamAppId, branch);
+                    var branches = ReadBranches(output, _options.SteamAppId);
                     // SteamCMD 首次自更新时，子进程的输出可能只进入 Steam 的控制台日志。
-                    if (build is null && OperatingSystem.IsWindows() && File.Exists(logPath))
+                    if (branches.Length == 0 && OperatingSystem.IsWindows() && File.Exists(logPath))
                     {
                         using var file = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                         file.Position = file.Length >= logOffset ? logOffset : 0;
                         using var reader = new StreamReader(file);
-                        build = ReadBranchBuildId(await reader.ReadToEndAsync(token), _options.SteamAppId, branch);
+                        branches = ReadBranches(await reader.ReadToEndAsync(token), _options.SteamAppId);
                     }
 
+                    if (branches.Length > 0) _branches = branches;
+                    string? build = FindBranch(branches, branch)?.BuildId;
                     if (build is not null)
                         return new(branch, false, build);
                     return new(branch, false, Error: $"Steam 未返回分支「{branch}」的构建号，请检查分支名称或稍后重试");
@@ -555,10 +565,22 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
 
     // app_info_print 返回 Valve KeyValues，构建号位于 AppId / depots / branches / 分支。
     public static string? ReadBranchBuildId(string output, int appId, string branch)
+        => FindBranch(ReadBranches(output, appId), branch)?.BuildId;
+
+    private static SteamBranch? FindBranch(SteamBranch[] branches, string name)
+        => branches.FirstOrDefault(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private string? BranchPasswordError(string? branch, string? password)
+        => branch is not null && FindBranch(_branches, branch)?.PasswordRequired == true && string.IsNullOrWhiteSpace(password)
+            ? $"分支「{branch}」需要密码，请选择该分支并输入密码" : null;
+
+    public static SteamBranch[] ReadBranches(string output, int appId)
     {
+        var branches = new List<SteamBranch>();
+        SteamBranch? current = null;
         output = AnsiPattern.Replace(output, "");
         var start = Regex.Match(output, $@"""{appId}""\s*\{{");
-        if (!start.Success) return null;
+        if (!start.Success) return [];
 
         var sections = new Stack<string>();
         sections.Push(appId.ToString());
@@ -568,11 +590,19 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
             string value = token.Value;
             if (value == "{")
             {
+                if (sections.Count == 3 && sections.Peek().Equals("branches", StringComparison.OrdinalIgnoreCase) &&
+                    sections.ElementAt(1).Equals("depots", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(key))
+                    current = new(key, null, false);
                 sections.Push(key ?? "");
                 key = null;
             }
             else if (value == "}")
             {
+                if (sections.Count == 4 && current is not null)
+                {
+                    branches.Add(current);
+                    current = null;
+                }
                 sections.Pop();
                 if (sections.Count == 0) break;
                 key = null;
@@ -583,16 +613,19 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
             }
             else
             {
-                string build = value[1..^1];
-                if (key == "buildid" && sections.Count == 4 &&
-                    sections.SequenceEqual(new[] { branch, "branches", "depots", appId.ToString() }, StringComparer.OrdinalIgnoreCase) &&
-                    ulong.TryParse(build, out _))
-                    return build;
+                if (current is not null && sections.Count == 4)
+                {
+                    string field = value[1..^1];
+                    if (key.Equals("buildid", StringComparison.OrdinalIgnoreCase) && ulong.TryParse(field, out _))
+                        current = current with { BuildId = field };
+                    if (key.Equals("pwdrequired", StringComparison.OrdinalIgnoreCase))
+                        current = current with { PasswordRequired = field == "1" || field.Equals("true", StringComparison.OrdinalIgnoreCase) };
+                }
                 key = null;
             }
         }
 
-        return null;
+        return branches.ToArray();
     }
 
     private static ProcessStartInfo CreateSteamCmdStartInfo(string steamCmd, IEnumerable<string> args)
@@ -751,7 +784,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
                 TryDeleteDirectory(instance, job, uncommitted);
                 TryDeleteDirectory(instance, job, RollbackPathFor(uncommitted));
             }
-            if (job.SharedInstances.Count > 0 && job.Kind == JobKind.Update && job.StagingDirectory is { } staging)
+            if (job.Kind == JobKind.Update && job.StagingDirectory is { } staging)
                 TryDeleteDirectory(instance, job, staging);
             instance.SetStartBlocked(false);
 
@@ -930,6 +963,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         bool shouldStart = !userStopped && (job.WasRunning || job.RestartAfter || instance.ConsumeSuppressedAutoStart());
         if (!shouldStart)
         {
+            SaveRollback(instance, job, rollback);
             Finish(instance, job, true, userStopped
                 ? "已切换到新版本；服务器按你的操作保持停止"
                 : $"更新完成（build {job.StagedBuildId ?? "?"}）", null);
@@ -1056,6 +1090,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         if (problem is null)
         {
             instance.ExitInterceptor = null;
+            SaveRollback(instance, job, rollback);
             Finish(instance, job, true, $"已更新到 build {job.StagedBuildId ?? ReadBuildId(live, _options.SteamAppId) ?? "?"}，服务器运行正常", null);
             return;
         }
@@ -1074,7 +1109,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
                 Directory.Delete(failed, recursive: true);
             Directory.Move(live, failed);
             Directory.Move(rollback, live);
-            Log(instance, job, "warn", $"已切换回旧版本；失败的新版本保留在 {failed} 供排查");
+            Log(instance, job, "warn", "已切换回旧版本");
         }
         catch (Exception ex)
         {
@@ -1086,6 +1121,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         instance.SetStartBlocked(false);
         instance.ExitInterceptor = null;
         var restart = instance.Start();
+        if (restart.Success) TryDeleteDirectory(instance, job, live + FailedSuffix);
         Finish(instance, job, false, null, $"新版本{problem}；已自动回滚到旧版本" +
             (restart.Success ? "并重新启动" : $"，但旧版本启动失败：{restart.Error ?? restart.Message}"), state: "rolledback");
     }
@@ -1124,6 +1160,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         string temp = live.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + ".qcha-swap";
 
         job.State = "applying";
+        RestoreBackupFiles(rollback, ct);
         instance.SetStartBlocked(true);
         if (instance.Running && !await StopInstanceAsync(instance, job, ct))
         {
@@ -1162,6 +1199,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
             }
         }
 
+        SaveRollback(instance, job, rollback);
         Finish(instance, job, true, job.WasRunning ? "已回滚到上一版本并重新启动" : "已回滚到上一版本", null);
     }
 
@@ -1281,11 +1319,11 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
     private async Task<(int? ExitCode, bool SawSuccess, string? ErrorLine)> RunSteamCmdAsync(
         LocalServerInstance instance, UpdateJob job, string targetDir, CancellationToken ct)
     {
-        var args = BuildSteamCmdArguments(targetDir, _options.SteamAppId, job.BetaBranch, job.Validate);
+        var args = BuildSteamCmdArguments(targetDir, _options.SteamAppId, job.BetaBranch, job.Validate, job.BetaPassword);
 
         var psi = CreateSteamCmdStartInfo(job.SteamCmdPath, args);
 
-        Log(instance, job, "info", $"执行：{job.SteamCmdPath} {string.Join(' ', args.Select(QuoteForDisplay))}");
+        Log(instance, job, "info", $"执行：{job.SteamCmdPath} {string.Join(' ', args.Select((arg, i) => i > 0 && args[i - 1] == "-betapassword" ? "******" : QuoteForDisplay(arg)))}");
 
         bool sawSuccess = false;
         string? errorLine = null;
@@ -1296,6 +1334,8 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
             if (string.IsNullOrWhiteSpace(data))
                 return;
 
+            if (!string.IsNullOrEmpty(job.BetaPassword))
+                data = data.Replace(job.BetaPassword, "******", StringComparison.Ordinal);
             string text = CleanLine(data);
             if (text.Length == 0)
                 return;
@@ -1374,7 +1414,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
     // ==================================================================
 
     /// <summary>拼装 SteamCMD 参数（不含可执行文件本身）。</summary>
-    public static IReadOnlyList<string> BuildSteamCmdArguments(string installDir, int appId, string? betaBranch, bool validate)
+    public static IReadOnlyList<string> BuildSteamCmdArguments(string installDir, int appId, string? betaBranch, bool validate, string? betaPassword = null)
     {
         var args = new List<string>
         {
@@ -1387,6 +1427,11 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         {
             args.Add("-beta");
             args.Add(betaBranch);
+            if (!string.IsNullOrWhiteSpace(betaPassword))
+            {
+                args.Add("-betapassword");
+                args.Add(betaPassword);
+            }
         }
 
         if (validate)
@@ -1790,32 +1835,32 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
                 {
                     if (!DirectoriesMatch(directory, (DirectoryInfo)staged)) return false;
                 }
-                else if (!FilesMatch((FileInfo)entry, (FileInfo)staged))
+                else if (!FilesMatch((FileInfo)entry, (FileInfo)staged, liveBuffer, stagedBuffer, ct))
                 {
                     return false;
                 }
             }
             return stagedEntries.Count == 0;
         }
+    }
 
-        bool FilesMatch(FileInfo left, FileInfo right)
+    private static bool FilesMatch(FileInfo left, FileInfo right, byte[] liveBuffer, byte[] stagedBuffer, CancellationToken ct)
+    {
+        if (left.Length != right.Length) return false;
+        if (!OperatingSystem.IsWindows() && File.GetUnixFileMode(left.FullName) != File.GetUnixFileMode(right.FullName))
+            return false;
+        using var original = left.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var updated = right.OpenRead();
+        int read;
+        do
         {
-            if (left.Length != right.Length) return false;
-            if (!OperatingSystem.IsWindows() && File.GetUnixFileMode(left.FullName) != File.GetUnixFileMode(right.FullName))
+            ct.ThrowIfCancellationRequested();
+            read = original.ReadAtLeast(liveBuffer, liveBuffer.Length, false);
+            int updatedRead = updated.ReadAtLeast(stagedBuffer, stagedBuffer.Length, false);
+            if (read != updatedRead || !liveBuffer.AsSpan(0, read).SequenceEqual(stagedBuffer.AsSpan(0, read)))
                 return false;
-            using var original = left.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var updated = right.OpenRead();
-            int read;
-            do
-            {
-                ct.ThrowIfCancellationRequested();
-                read = original.ReadAtLeast(liveBuffer, liveBuffer.Length, false);
-                int updatedRead = updated.ReadAtLeast(stagedBuffer, stagedBuffer.Length, false);
-                if (read != updatedRead || !liveBuffer.AsSpan(0, read).SequenceEqual(stagedBuffer.AsSpan(0, read)))
-                    return false;
-            } while (read != 0);
-            return true;
-        }
+        } while (read != 0);
+        return true;
     }
 
     private static long DirectorySize(string dir)
@@ -1933,7 +1978,9 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
             _options.UpdatePendingTimeoutMinutes,
             version,
             steamErr,
-            dirErr is null ? SharedInstances(instance, installDir).Select(other => other.Name).ToArray() : null);
+            dirErr is null ? SharedInstances(instance, installDir).Select(other => other.Name).ToArray() : null,
+            _branches,
+            _manager.Instances.ToDictionary(i => i.Id, i => ResolveBranch(null, i.Definition, out _) ?? "public"));
     }
 
     private LocalUpdateStartResult Fail(string error, LocalServerInstance? instance = null)
@@ -2002,6 +2049,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         public DateTime StartedAt { get; init; }
         public DateTime? FinishedAt { get; set; }
         public string? BetaBranch { get; init; }
+        public string? BetaPassword { get; init; }
         public bool Validate { get; init; }
         public bool RestartAfter { get; init; }
         public string RequestedMode { get; init; } = "auto";

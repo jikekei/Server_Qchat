@@ -16,7 +16,7 @@ public sealed partial class ServerUpdateService
     public LocalUpdateSchedules GetSchedules()
     {
         lock (_scheduleGate)
-            return new(TimeZoneInfo.Local.Id, ReadSchedulesLocked().ToArray(), _runningSchedules.ToArray());
+            return new(TimeZoneInfo.Local.Id, ReadSchedulesLocked().Select(item => item with { BetaPassword = null }).ToArray(), _runningSchedules.ToArray());
     }
 
     public LocalUpdateScheduleResult AddSchedule(LocalUpdateScheduleRequest request, string? requestedBy)
@@ -38,8 +38,19 @@ public sealed partial class ServerUpdateService
         string mode = NormalizeMode(request.Mode ?? _options.UpdateDefaultMode, out string? error);
         if (error is not null) return new(false, error);
 
+        string? branch = request.BetaBranch?.Trim();
+        if (branch == "") branch = "public";
+        string? password = branch is null || branch.Equals("public", StringComparison.OrdinalIgnoreCase)
+            ? null : request.BetaPassword;
+        foreach (string id in ids)
+        {
+            var resolved = ResolveBranch(branch, _manager.Find(id)!.Definition, out error);
+            error ??= BranchPasswordError(resolved, password);
+            if (error is not null) return new(false, error);
+        }
+
         var entry = new LocalUpdateSchedule(Guid.NewGuid(), ids, dailyAt, request.UpdateAt, mode,
-            request.UpdateAt is not null || request.AutoUpdate, requestedBy, now);
+            request.UpdateAt is not null || request.AutoUpdate, requestedBy, now, BetaBranch: branch, BetaPassword: password);
         lock (_scheduleGate)
             SaveSchedulesLocked([.. ReadSchedulesLocked(), entry]);
         return new(true);
@@ -74,6 +85,7 @@ public sealed partial class ServerUpdateService
 
     private async Task RunScheduleLoopAsync(CancellationToken ct)
     {
+        var nextCleanup = DateTime.MinValue;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
         try
         {
@@ -81,6 +93,11 @@ public sealed partial class ServerUpdateService
             {
                 try
                 {
+                    if (DateTime.UtcNow >= nextCleanup)
+                    {
+                        nextCleanup = DateTime.UtcNow.AddHours(1);
+                        CleanupBackups(DateTime.UtcNow);
+                    }
                     Guid[] ids;
                     lock (_scheduleGate) ids = ReadSchedulesLocked().Select(schedule => schedule.Id).ToArray();
                     foreach (Guid id in ids)
@@ -137,7 +154,7 @@ public sealed partial class ServerUpdateService
                 }
 
                 string install = ResolveInstallDirectory(instance.Definition, out string? error);
-                string branch = ResolveBranch(null, instance.Definition, out string? branchError) ?? "public";
+                string branch = ResolveBranch(schedule.BetaBranch, instance.Definition, out string? branchError) ?? "public";
                 if (error is not null || branchError is not null)
                 {
                     results.Add(new(id, instance.Name, "failed", error ?? branchError));
@@ -161,12 +178,14 @@ public sealed partial class ServerUpdateService
                         _versions[id] = version;
                 }
 
-                if (!ulong.TryParse(version.LatestBuildId, out ulong remote))
+                if (BranchPasswordError(branch, schedule.BetaPassword) is { } passwordError)
+                    results.Add(new(id, instance.Name, "failed", passwordError));
+                else if (!ulong.TryParse(version.LatestBuildId, out ulong remote))
                     results.Add(new(id, instance.Name, "failed", version.Error ?? "无法读取 Steam 构建号"));
-                else if (remote > installed)
+                else if (remote > installed || (schedule.BetaBranch is not null && remote != installed))
                 {
                     availableBuilds[id] = remote;
-                    results.Add(new(id, instance.Name, "available", $"发现新版本：Build {installed} → {remote}"));
+                    results.Add(new(id, instance.Name, "available", $"分支 {branch} 可更新：Build {installed} → {remote}"));
                 }
                 else
                     results.Add(new(id, instance.Name, "current", remote == installed
@@ -214,13 +233,14 @@ public sealed partial class ServerUpdateService
                             var instance = _manager.Find(item.ServerId);
                             string install = instance is null ? "" : ResolveInstallDirectory(instance.Definition, out _);
                             if (install.Length > 0 && ulong.TryParse(ReadBuildId(install, _options.SteamAppId), out ulong current) &&
-                                current >= availableBuilds[item.ServerId])
+                                (current == availableBuilds[item.ServerId] || (schedule.BetaBranch is null && current > availableBuilds[item.ServerId])))
                                 checkedItems[index] = item with { State = "current", Message = $"已更新到 Build {current}" };
                             else
                                 pending.Add(item.ServerId);
                         }
                         if (pending.Count > 0)
-                            started = StartBatchCore(new(pending.ToArray(), new(Validate: false, Mode: schedule.Mode)), schedule.RequestedBy, out batch);
+                            started = StartBatchCore(new(pending.ToArray(), new(BetaBranch: schedule.BetaBranch,
+                                Validate: false, Mode: schedule.Mode, BetaPassword: schedule.BetaPassword)), schedule.RequestedBy, out batch);
                     }
                 }
 

@@ -188,7 +188,8 @@ public class ServerUpdateServiceTests
                     "branches"
                     {
                         "public" { "buildid" "100" }
-                        "beta-test" { "buildid" "200" }
+                        "beta-test" { "buildid" "200" "pwdrequired" "1" }
+                        "private" { "pwdrequired" "1" }
                     }
                 }
             }
@@ -196,6 +197,79 @@ public class ServerUpdateServiceTests
         Assert.Equal("100", ServerUpdateService.ReadBranchBuildId(output, 996560, "public"));
         Assert.Equal("200", ServerUpdateService.ReadBranchBuildId(output, 996560, "beta-test"));
         Assert.Null(ServerUpdateService.ReadBranchBuildId(output, 996560, "unknown"));
+        Assert.Equal(new SteamBranch[] { new("public", "100", false), new("beta-test", "200", true),
+            new("private", null, true) }, ServerUpdateService.ReadBranches(output, 996560));
+        var args = ServerUpdateService.BuildSteamCmdArguments("dir", 996560, "beta-test", true, "test pass");
+        Assert.Equal(new[] { "-beta", "beta-test", "-betapassword", "test pass", "validate", "+quit" }, args.Skip(6));
+    }
+
+    [Fact]
+    public async Task Schedule_SavesBranchWithoutReturningPassword()
+    {
+        await using var env = Create();
+        Assert.False(env.Updater.AddSchedule(new(["main"], "12:00", null, "auto", true, "bad branch"), null).Success);
+        Assert.True(env.Updater.AddSchedule(new(["main"], "12:00", null, "auto", true, "preview", "test-pass"), null).Success);
+        var response = env.Updater.GetSchedules();
+        Assert.Equal("preview", Assert.Single(response.Schedules).BetaBranch);
+        Assert.DoesNotContain("test-pass", JsonSerializer.Serialize(response));
+        string path = Path.Combine(Path.GetDirectoryName(env.Manager.ConfigPath)!, "localadmin-update-schedules.json");
+        Assert.Equal("test-pass", Assert.Single(JsonSerializer.Deserialize<LocalUpdateSchedule[]>(File.ReadAllText(path))!).BetaPassword);
+    }
+
+    private static string SharedFile(Env env, string build, string name) =>
+        Path.Combine(Path.GetDirectoryName(env.Manager.ConfigPath)!, "localadmin-backups", "996560-" + build, "files", name);
+
+    [Fact]
+    public async Task Rollback_SharesBuildPreservesDifferencesAndExpiresUnusedFiles()
+    {
+        string second = "";
+        await using var env = Create(options =>
+        {
+            var exe = options.Servers[0].ExecutablePath;
+            string first = Path.GetDirectoryName(exe)!;
+            second = first + "-other";
+            Directory.CreateDirectory(Path.Combine(second, "steamapps"));
+            File.WriteAllText(Path.Combine(second, "version.txt"), "v1");
+            File.WriteAllText(Path.Combine(second, "steamapps", "appmanifest_996560.acf"), "\"buildid\" \"100\"");
+            options.Servers.Add(new LocalServerDefinition { Id = "second", Name = "二服", GamePort = 7778,
+                ExecutablePath = Path.Combine(second, Path.GetFileName(exe)) });
+            foreach (string live in new[] { first, second })
+            {
+                File.WriteAllText(Path.Combine(live, "custom.txt"), live);
+                string backup = ServerUpdateService.RollbackPathFor(live);
+                ServerUpdateService.CopyDirectory(live, backup);
+                File.WriteAllText(Path.Combine(backup, "steamapps", "appmanifest_996560.acf"), "\"buildid\" \"90\"");
+                File.WriteAllText(Path.Combine(backup, "version.txt"), "old");
+            }
+        });
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        async Task Rollback(string id)
+        {
+            Assert.True(env.Updater.Rollback(id, null).Success);
+            while (env.Manager.Find(id)!.UpdateInProgress) await Task.Delay(20, limit.Token);
+            var status = env.Updater.GetStatus(id)!;
+            Assert.True(status.State == "succeeded", status.Error);
+        }
+        await Rollback("main");
+        await Rollback("second");
+        string shared = SharedFile(env, "100", "version.txt");
+        Assert.Equal("v1", File.ReadAllText(shared));
+        foreach (string live in new[] { env.Live, second })
+            Assert.False(File.Exists(Path.Combine(ServerUpdateService.RollbackPathFor(live), "version.txt")));
+        await Rollback("second");
+        Assert.Equal(second, File.ReadAllText(Path.Combine(second, "custom.txt")));
+        Assert.Equal("v1", File.ReadAllText(Path.Combine(second, "version.txt")));
+        Assert.True(File.Exists(shared));
+        string expired = ServerUpdateService.RollbackPathFor(env.Live);
+        Directory.SetLastWriteTimeUtc(expired, DateTime.UtcNow.AddDays(-8));
+        await env.Updater.StartAsync(default);
+        try
+        {
+            while (File.Exists(shared)) await Task.Delay(20, limit.Token);
+            Assert.False(Directory.Exists(expired));
+            Assert.True(env.Updater.GetStatus("second")!.RollbackAvailable);
+        }
+        finally { await env.Updater.StopAsync(default); }
     }
 
     [Fact]
@@ -342,6 +416,45 @@ public class ServerUpdateServiceTests
         Assert.Equal(cancel ? "100" : "200", env.Updater.GetStatus("second")!.LiveBuildId);
     }
 
+    [Fact]
+    public async Task ScheduledBranch_RequiresPasswordAndInstallsSelectedBuild()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string script = """
+            #!/bin/bash
+            if [ "$1" = "+login" ]; then
+              echo '"996560" { "depots" { "branches" { "public" { "buildid" "100" } "preview" { "pwdrequired" "1" "buildid" "90" } } } }'
+              exit 0
+            fi
+            echo "$@"
+            [ "$7 $8 $9 ${10}" = "-beta preview -betapassword sample-code" ] || exit 1
+            echo '"AppState" { "buildid" "90" }' > "$2/steamapps/appmanifest_996560.acf"
+            echo "Success! App '996560' fully installed."
+            """;
+        await using var env = Create(steamScriptBody: script.Replace("\r", "") + "\n");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        env.Updater.GetStatus("main", "public");
+        while (env.Updater.GetStatus("main")!.Version?.Checking == true)
+            await Task.Delay(50, timeout.Token);
+        var request = new LocalUpdateScheduleRequest(["main"], "00:00", null, "auto", true, "preview");
+        Assert.False(env.Updater.AddSchedule(request, null).Success);
+        var entry = new LocalUpdateSchedule(Guid.NewGuid(), ["main"], "00:00", null, "auto", true, null,
+            DateTimeOffset.Now.AddDays(-1), BetaBranch: "preview", BetaPassword: "sample-code");
+        string dir = Path.GetDirectoryName(env.Manager.ConfigPath)!;
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "localadmin-update-schedules.json"), JsonSerializer.Serialize(new[] { entry }));
+        await env.Updater.StartAsync(default);
+        try
+        {
+            while (Assert.Single(env.Updater.GetSchedules().Schedules).LastRunAt is null)
+                await Task.Delay(100, timeout.Token);
+            var status = env.Updater.GetStatus("main")!;
+            Assert.Equal("90", status.LiveBuildId);
+            Assert.DoesNotContain("sample-code", JsonSerializer.Serialize(status));
+        }
+        finally { await env.Updater.StopAsync(default); }
+    }
+
     [Theory]
     [InlineData(false, true, "100", "current")]
     [InlineData(false, true, "200", "succeeded")]
@@ -450,8 +563,7 @@ public class ServerUpdateServiceTests
         Assert.Equal(new[] { "-beta", "beta" }, passed[6..8]);
 
         Assert.Equal("v2", File.ReadAllText(Path.Combine(env.Live, "version.txt")).Trim());
-        string rollback = ServerUpdateService.RollbackPathFor(env.Live);
-        Assert.Equal("v1", File.ReadAllText(Path.Combine(rollback, "version.txt")).Trim());
+        Assert.Equal("v1", File.ReadAllText(SharedFile(env, "100", "version.txt")).Trim());
         Assert.False(Directory.Exists(ServerUpdateService.StagingPathFor(env.Live)));
         Assert.True(File.GetUnixFileMode(env.Instance.Definition.ExecutablePath).HasFlag(UnixFileMode.UserExecute));
         Assert.True(status.RollbackAvailable);
@@ -463,7 +575,7 @@ public class ServerUpdateServiceTests
         Assert.Equal("succeeded", rb.State);
         Assert.Equal("100", rb.LiveBuildId);
         Assert.Equal("v1", File.ReadAllText(Path.Combine(env.Live, "version.txt")).Trim());
-        Assert.Equal("v2", File.ReadAllText(Path.Combine(rollback, "version.txt")).Trim());
+        Assert.Equal("v2", File.ReadAllText(SharedFile(env, "200", "version.txt")).Trim());
     }
 
     [Fact]
@@ -580,7 +692,7 @@ public class ServerUpdateServiceTests
         Assert.Equal("forceNow", done.TriggerReason);
         Assert.Contains("回滚", done.Error);
         Assert.Equal("v1", File.ReadAllText(Path.Combine(env.Live, "version.txt")).Trim());
-        Assert.True(Directory.Exists(env.Live + ServerUpdateService.FailedSuffix));
+        Assert.False(Directory.Exists(env.Live + ServerUpdateService.FailedSuffix));
 
         for (int i = 0; i < 50 && env.Instance.GetStatus().HeartbeatStatus != "active"; i++)
             await Task.Delay(100);

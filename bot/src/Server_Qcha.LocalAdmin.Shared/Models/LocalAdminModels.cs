@@ -49,7 +49,8 @@ public sealed record LocalUpdateRequest(
     string? BetaBranch = null,
     bool? RestartAfter = null,
     bool? Validate = null,
-    string? Mode = null);
+    string? Mode = null,
+    string? BetaPassword = null);
 
 // ==================== 响应体 / DTO ====================
 
@@ -194,7 +195,11 @@ public sealed record LocalUpdateStatus(
     int PendingTimeoutMinutes = 60,
     LocalUpdateVersion? Version = null,
     string? SteamCmdError = null,
-    IReadOnlyList<string>? SharedInstallServers = null);
+    IReadOnlyList<string>? SharedInstallServers = null,
+    IReadOnlyList<SteamBranch>? Branches = null,
+    IReadOnlyDictionary<string, string>? DefaultBranches = null);
+
+public sealed record SteamBranch(string Name, string? BuildId, bool PasswordRequired);
 
 public sealed record LocalUpdateVersion(string Branch, bool Checking, string? LatestBuildId = null, string? Error = null);
 
@@ -209,9 +214,11 @@ public sealed record LocalUpdateBatchItem(string ServerId, string Name, string S
 public sealed record LocalUpdateBatchStatus(Guid? Id, bool Active, bool CancelRequested, IReadOnlyList<LocalUpdateBatchItem> Items);
 public sealed record LocalUpdateBatchResult(bool Success, string? Error, LocalUpdateBatchStatus? Status);
 
-public sealed record LocalUpdateScheduleRequest(string[]? ServerIds, string? DailyAt, DateTimeOffset? UpdateAt, string? Mode, bool AutoUpdate = false);
+public sealed record LocalUpdateScheduleRequest(string[]? ServerIds, string? DailyAt, DateTimeOffset? UpdateAt, string? Mode, bool AutoUpdate = false,
+    string? BetaBranch = null, string? BetaPassword = null);
 public sealed record LocalUpdateSchedule(
     Guid Id, string[] ServerIds, string? DailyAt, DateTimeOffset? UpdateAt, string Mode, bool AutoUpdate,
-    string? RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? LastRunAt = null, LocalUpdateBatchItem[]? Results = null);
+    string? RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? LastRunAt = null, LocalUpdateBatchItem[]? Results = null,
+    string? BetaBranch = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BetaPassword = null);
 public sealed record LocalUpdateSchedules(string TimeZone, IReadOnlyList<LocalUpdateSchedule> Schedules, IReadOnlyList<Guid> RunningIds);
 public sealed record LocalUpdateScheduleResult(bool Success, string? Error = null);

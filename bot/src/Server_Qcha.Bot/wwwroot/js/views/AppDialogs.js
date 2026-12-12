@@ -7,6 +7,42 @@ import { can, fmtTime, meta, randomPassword } from '../api.js';
 
 export const AppDialogs = {
   name: 'AppDialogs',
+  components: {
+    SteamBranchPicker: {
+      props: ['form', 'inherit', 'scheduled'],
+      setup() {
+        const { updateDialog, checkUpdateVersion } = useLocalAdmin();
+        return { updateDialog, checkUpdateVersion };
+      },
+      computed: {
+        branches() { return this.updateDialog.status?.branches || []; },
+        selected() { return this.branches.find(b => b.name.toLowerCase() === this.form.betaBranch.toLowerCase()); },
+        checking() { return this.updateDialog.requestingVersion || this.updateDialog.status?.version?.checking; },
+      },
+      template: `
+        <el-form-item label="更新分支">
+          <div style="width:100%">
+            <div style="display:flex;gap:8px">
+              <el-select v-model="form.betaBranch" filterable allow-create default-first-option
+                         placeholder="选择或输入分支名" style="flex:1" @change="form.betaPassword = ''">
+                <el-option v-if="inherit" label="沿用各服默认分支" value="" />
+                <el-option label="public（正式版）" value="public" />
+                <el-option v-for="b in branches.filter(item => item.name !== 'public')" :key="b.name"
+                           :label="b.name + (b.passwordRequired ? '（需要密码）' : '')" :value="b.name" />
+              </el-select>
+              <el-button :loading="checking" @click="checkUpdateVersion">刷新分支</el-button>
+            </div>
+            <div v-if="!checking && !branches.length" class="muted">未获取到 Steam 分支，可手动输入或刷新</div>
+            <template v-if="form.betaBranch && form.betaBranch !== 'public' && (!selected || selected.passwordRequired)">
+              <el-input v-model="form.betaPassword" type="password" show-password autocomplete="new-password"
+                        :placeholder="selected ? '请输入分支密码（必填）' : '分支密码（如有）'" style="margin-top:8px" />
+              <div v-if="scheduled" class="muted">分支密码会保存在托管端的本地计划文件中。</div>
+            </template>
+            <div v-if="scheduled && form.betaBranch" class="muted">指定分支后按该分支的构建号同步，可能切换到较低版本。</div>
+          </div>
+        </el-form-item>`,
+    },
+  },
   template: `
   <div>
   <!-- ==================== 玩家列表 ==================== -->
@@ -264,11 +300,7 @@ export const AppDialogs = {
                   {{ (UPDATE_MODE_OPTIONS.find(o => o.value === updateDialog.form.mode) || {}).desc }}
                 </div>
               </el-form-item>
-              <el-form-item label="更新分支">
-                <el-input v-model="updateDialog.form.betaBranch" style="max-width:260px"
-                          placeholder="留空 = public 正式版"></el-input>
-                <span class="muted" style="margin-left:10px">默认分支：{{ updateDialog.status.defaultBetaBranch }}</span>
-              </el-form-item>
+              <steam-branch-picker :form="updateDialog.form" />
               <el-form-item label="选项">
                 <div class="perm-list">
                   <el-checkbox v-model="updateDialog.form.validate">校验全部文件（耗时更长）</el-checkbox>
@@ -316,9 +348,7 @@ export const AppDialogs = {
               </el-select>
               <div class="muted">{{ UPDATE_MODE_OPTIONS.find(option => option.value === batchUpdate.mode)?.desc }}</div>
             </el-form-item>
-            <el-form-item label="Steam 分支">
-              <el-input v-model="batchUpdate.branch" placeholder="留空时沿用各服配置的分支" />
-            </el-form-item>
+            <steam-branch-picker :form="batchUpdate" :inherit="true" />
             <el-checkbox v-model="batchUpdate.validate">校验全部文件</el-checkbox>
           </el-form>
         </template>
@@ -350,6 +380,7 @@ export const AppDialogs = {
               </el-checkbox-group>
             </fieldset>
             <el-form label-position="top">
+              <steam-branch-picker :form="updatePlans.forms[plan.value]" :inherit="true" :scheduled="true" />
               <template v-if="plan.value === 'daily'">
                 <el-form-item :label="'每日检查时间（托管主机：' + updatePlans.data.timeZone + '）'">
                   <el-time-picker v-model="updatePlans.forms.daily.dailyAt" format="HH:mm" value-format="HH:mm" />
@@ -374,6 +405,7 @@ export const AppDialogs = {
             <el-table :data="updatePlans.data.schedules.filter(item => plan.value === 'daily' ? item.dailyAt : item.updateAt)" row-key="id" :empty-text="plan.emptyText" style="margin-top:14px">
               <el-table-column label="计划" min-width="175">
                 <template #default="{ row }">
+                  <div>分支 · {{ row.betaBranch || '沿用各服默认' }}</div>
                   <div>{{ row.dailyAt ? '每天 ' + row.dailyAt : fmtTime(row.updateAt) }}</div>
                   <div class="muted">{{ row.dailyAt ? (row.autoUpdate ? '发现新版后自动更新' : '发现新版后提醒') : '预约更新' }}</div>
                 </template>

@@ -86,6 +86,9 @@ public sealed class LocalAdminOptions
     /// <summary>切换到新版本后的启动检查时间（秒）：期间未收到心跳 / 进程退出则自动回滚到旧版本。</summary>
     public int UpdateHealthCheckSeconds { get; set; } = 180;
 
+    /// <summary>上一次更新的回滚备份保留天数。</summary>
+    public int UpdateBackupRetentionDays { get; set; } = 7;
+
     /// <summary>由本进程托管的服务器列表。</summary>
     public List<LocalServerDefinition> Servers { get; set; } = new();
 }
