@@ -41,7 +41,7 @@ jobs:
           RUNTIME: ${{ matrix.runtime }}
         run: |
           ./bot/scripts/Publish-Release.ps1 -Runtime $env:RUNTIME -OutputDirectory package/bot
-      - name: Archive, smoke test and checksum
+      - name: Archive and smoke test
         shell: pwsh
         env:
           RUNTIME: ${{ matrix.runtime }}
@@ -58,8 +58,6 @@ jobs:
           $zip = "Server_Qcha.Bot-$version-$env:RUNTIME.zip"
           [IO.Compression.ZipFile]::CreateFromDirectory("package/bot", "dist/$zip")
           ./bot/scripts/Test-ReleasePackage.ps1 -Runtime $env:RUNTIME -Archive "dist/$zip"
-          $hash = (Get-FileHash "dist/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zip" | Set-Content "dist/$zip.sha256" -Encoding utf8NoBOM
       - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.runtime }}
@@ -86,7 +84,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
+          gh release download v2.4.4-beta.3 --pattern 'Server_Qcha-LabAPI-*.zip' --dir dist
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "$RELEASE_TAG" --draft
           fi
-          gh release upload "$RELEASE_TAG" dist/* --clobber
+          gh release upload "$RELEASE_TAG" dist/*.zip --clobber
