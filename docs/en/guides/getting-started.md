@@ -26,7 +26,7 @@ This guide walks through the initial setup, configuration, and operation of Serv
 | --- | --- | --- |
 | Operating system | Windows 10/11, Windows Server 2016+, or Linux x64 | Windows or a Linux container is recommended |
 | .NET | .NET 8 runtime or SDK | Required to run the bot and daemon |
-| Game server | SCP: Secret Laboratory Dedicated Server | EXILED plugin uses the repository's EXILED 9.15.2 dependency; LabAPI plugin targets 1.1.7+ |
+| Game server | SCP: Secret Laboratory Dedicated Server | LabAPI plugin matching the game version |
 | QQ integration (optional) | NapCatQQ (OneBot 11) or the official QQ Bot platform | Only needed for QQ community integration |
 
 ## Architecture
@@ -44,7 +44,9 @@ The daemon and its managed game servers remain online when the bot is upgraded, 
 
 Download the Windows or Linux self-contained package for your platform. It contains the bot, daemon and web assets. The Windows package also includes launch scripts. [Latest release](https://github.com/jikekei/Server_Qchat/releases/latest)
 
-Download the complete plugin ZIP for your game-server framework and deploy `Server_Qcha.dll` with the included `dependencies/`. [EXILED and LabAPI plugin downloads](https://github.com/jikekei/Server_Qchat/releases/latest)
+> Starting with v2.4.4-beta.3, the project supports only LabAPI. EXILED plugins are no longer maintained or distributed.
+
+Download the [LabAPI package](https://github.com/jikekei/Server_Qchat/releases/tag/v2.4.4-beta.4) for your game version.
 
 Extract the bundle to a directory such as `C:\Server_Qcha\`. Before upgrading, back up and retain `data/` and `appsettings.json`.
 
@@ -105,13 +107,9 @@ Open the **Server Processes** page to inspect daemon memory, PID, uptime, and ma
 
 ### 4. Install one game-server plugin
 
-Choose the plugin framework used by your server.
-
-**EXILED**
-
-1. Rename `Server_Qcha-EXILED.dll` to `Server_Qcha.dll`.
-2. Install it in `%APPDATA%\EXILED\Plugins\` on Windows or `~/.config/EXILED/Plugins/` on Linux.
-3. Start the server once and configure the generated file. Match the `auth_token` to the bot's `SocketServer:AuthToken`:
+1. Extract the matching LabAPI package and place `Server_Qcha.dll` in `LabAPI/plugins/<game-port>/`.
+2. Install the bundled dependencies as described in the [plugin guide](plugin-guide.md). Remove the old EXILED plugin before switching.
+3. Start the server once, then configure the generated `config.yml`. Match `auth_token` to `SocketServer:AuthToken`.
 
 ```yaml
 tcp_port: 10087
@@ -119,14 +117,6 @@ bot_ip: "127.0.0.1"
 bot_port: 10088
 auth_token: "SetYourCustomTokenHere"
 ```
-
-**LabAPI**
-
-1. Rename `Server_Qcha-LabAPI.dll` to `Server_Qcha.dll`.
-2. Install it under `%APPDATA%\SCP Secret Laboratory\LabAPI\plugins\<game-port>\Server_Qcha.dll`.
-3. Start the server once and configure the generated `config.yml` with the matching ports and token.
-
-Do not load both plugin variants on the same server instance.
 
 ## Launch scripts
 

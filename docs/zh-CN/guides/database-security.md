@@ -71,5 +71,5 @@ MySQL 服务已重启。服务器上的监听检查确认普通协议 `3306` 和
 
 本地所有分支和标签的历史已清理 `.dll`、`.exe`、`.pdb`、`.nupkg`，以及 `bin/`、`obj/`、`packages/`、根目录 `net6.0/` 构建/缓存目录；本地历史扫描和当前索引扫描均未发现匹配文件。`.gitignore` 已覆盖这些输出，避免之后重新提交。
 
-EXILED 插件从 NuGet 还原 `ExMod.Exiled` 9.5.0；LabAPI API 从 Northwood 官方 NuGet 的 `Northwood.LabAPI` 1.1.7 还原。两种插件项目仍需游戏自身的部分引用程序集，本仓库不再携带它们；请从本机合法安装的 SCP:SL Dedicated Server 读取，并将 `SCPSL_REFERENCES` 指向它的 `SCPSL_Data/Managed` 目录。参考 [Northwood.LabAPI](https://www.nuget.org/packages/Northwood.LabAPI) 和 [ExMod.Exiled](https://www.nuget.org/packages/ExMod.Exiled/9.5.0)。
+构建 LabAPI 插件时，将 `SCPSL_REFERENCES` 指向本机游戏服务端的 `SCPSL_Data/Managed` 目录。不同游戏版本的依赖见 [LabAPI 构建说明](../components/labapi-plugin.md)。
 

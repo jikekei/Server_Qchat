@@ -104,6 +104,6 @@ The panel manages the in-game administrators and permission groups directly, rep
 - Permission groups can be copied to other servers, which keeps a cluster on one permission scheme.
 - Changes are applied live by the plugin. Revoking an online administrator takes effect immediately, with no game-server restart.
 - The entry point requires the `game-admin.manage` panel permission. The built-in administrator holds it by default; other accounts are granted it under Account Management (section 6).
-- Both EXILED and LabAPI are supported. On LabAPI servers, deploy `0Harmony.dll` into the `dependencies` folder under the plugin directory (`<server-port>/dependencies/0Harmony.dll`), because the plugin relies on it to apply configuration changes.
+- Only LabAPI is supported as of v2.4.4-beta.3. Follow the [plugin guide](plugin-guide.md) to install matching dependencies, including `0Harmony.dll` for live configuration changes.
 
 Copyright 2025 hmyhserver.top

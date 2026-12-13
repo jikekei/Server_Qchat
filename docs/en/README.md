@@ -17,7 +17,7 @@ See the [main bilingual documentation index](../README.md) for all guides. Engli
 - [Getting started and deployment](guides/getting-started.md)
 - [Web panel and standalone daemon](guides/web-panel.md)
 - [QQ bot and game-server integration](guides/bot-guide.md)
-- [Plugins: EXILED and LabAPI](guides/plugin-guide.md)
+- [LabAPI plugin guide](guides/plugin-guide.md)
 - [Configuration reference](guides/configuration.md)
 - [FAQ and troubleshooting](guides/faq.md)
 - [Database security and live tests](guides/database-security.md)
@@ -26,7 +26,7 @@ See the [main bilingual documentation index](../README.md) for all guides. Engli
 ## Component guides
 
 - [Bot](components/bot.md)
-- [EXILED plugin](components/exiled-plugin.md)
+- [EXILED plugin (unsupported, archived)](components/exiled-plugin.md)
 - [LabAPI plugin](components/labapi-plugin.md)
 
 ## Releases

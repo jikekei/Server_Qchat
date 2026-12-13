@@ -6,55 +6,28 @@
 
 [Documentation index](../../../docs/README.md) · [Project homepage](../../../README.md) · [简体中文](../../zh-CN/guides/plugin-guide.md)
 
-# SCP:SL Server Plugin Guide — EXILED and LabAPI
+# SCP:SL LabAPI Plugin Guide
 
 [English documentation index](../README.md) · [简体中文](../../zh-CN/guides/plugin-guide.md)
 
-The repository provides plugins for both EXILED and LabAPI using the same configuration conventions and bot communication protocol. Install only the framework used by a given game-server instance.
+> Starting with v2.4.4-beta.3, the project supports only LabAPI. EXILED plugins are no longer maintained or distributed. See the [migration notes](../../zh-CN/components/exiled-to-labapi-migration.md) (Chinese).
 
 ## Select a plugin
 
-| Framework | Repository build target | Release asset | Install location |
-|---|---|---|---|
-| EXILED | `ExMod.Exiled` 9.5.0 | `Server_Qcha-EXILED.dll` | `%APPDATA%\EXILED\Plugins\` |
-| LabAPI | LabAPI 1.1.7+ | `Server_Qcha-LabAPI.dll` | `%APPDATA%\SCP Secret Laboratory\LabAPI\plugins\<port>\` |
+Download the matching ZIP from [Releases](https://github.com/jikekei/Server_Qchat/releases/tag/v2.4.4-beta.4). Remove the legacy EXILED plugin before switching.
 
-EXILED and LabAPI are incompatible when loaded together on the same server port. EXILED versions other than the repository's 9.5.0 dependency, including 8.x, have not been verified. `PluginAPI.dll` appears as an EXILED package reference; this project is not a plugin for the archived standalone NwPluginAPI framework.
-
-## Install the EXILED plugin
-
-1. Download `Server_Qcha-EXILED.dll` from Releases and rename it to `Server_Qcha.dll`.
-2. Place it in `%APPDATA%\EXILED\Plugins\` on Windows or `~/.config/EXILED/Plugins/` on Linux.
-3. Start the server once to generate the configuration.
-
-| Setting | Default | Description |
+| Game version | LabAPI package | Dependency directory |
 |---|---|---|
-| `is_enabled` | `true` | Enable the plugin. |
-| `tcp_port` | `10087` | TCP command listener port; use a different port for each server. |
-| `ip` | `127.0.0.1` | Command listener address. |
-| `server_name` | `1` | Name shown in the panel and bot replies. |
-| `bot_ip` | `127.0.0.1` | Host running the bot. |
-| `bot_port` | `10088` | Bot notification listener port. |
-| `auth_token` | empty | Shared token matching the bot. Empty or legacy-default values warn but the plugin still starts. |
+| SCP:SL 15.0 Public Beta | `Server_Qcha-LabAPI-scpsl-15-public-beta-27216658.zip` | `LabAPI/dependencies/<port>/` |
+| Older SCP:SL (LabAPI 1.1.7) | `Server_Qcha-LabAPI-v2.4.0.zip` | `LabAPI/plugins/<port>/dependencies/` |
 
 ## Install the LabAPI plugin
 
-1. Download `Server_Qcha-LabAPI.dll` and rename it to `Server_Qcha.dll`.
-2. Put it under the per-port plugin directory `%APPDATA%\SCP Secret Laboratory\LabAPI\plugins\<server-port>\`. Use `plugins\global\` to share it between ports.
-3. Start the server once. LabAPI creates a configuration at `%APPDATA%\SCP Secret Laboratory\LabAPI\configs\<server-port>\Server_Qcha\config.yml`.
+1. Extract the ZIP and place `Server_Qcha.dll` in `LabAPI/plugins/<port>/`. On Windows, the LabAPI directory is under `%APPDATA%/SCP Secret Laboratory/`.
+2. Copy the DLLs from the same package’s `dependencies/` folder to the directory listed above. Live administrator changes require `0Harmony.dll`.
+3. Start the server once to generate `LabAPI/configs/<port>/Server_Qcha/config.yml`.
 
-The LabAPI build references Lib.Harmony to hot-apply administrator configuration, and its build output places `0Harmony.dll` in a `dependencies` subfolder. Keep that layout when deploying:
-
-```text
-LabAPI\plugins\<server-port>\
-├── Server_Qcha.dll
-└── dependencies\
-    └── 0Harmony.dll
-```
-
-Without it, the code paths that apply administrator configuration fail because the assembly cannot be loaded.
-
-Configure matching ports and a shared token. The main LabAPI keys are `tcp_port`, `ip`, `server_name`, `content_text`, `display_mode`, `bot_ip`, `bot_port`, `auth_token`, `sort_order`, `connect_host`, and `debug`. Their meanings match the EXILED version. `display_mode` values: `0` adds query time, `1` adds `content_text`, and `2` returns basic information. `connect_host` is needed when bot and game server are on different hosts.
+Configure matching ports and a shared token. The main LabAPI keys are `tcp_port`, `ip`, `server_name`, `content_text`, `display_mode`, `bot_ip`, `bot_port`, `auth_token`, `sort_order`, `connect_host`, and `debug`. `display_mode` values: `0` adds query time, `1` adds `content_text`, and `2` returns basic information. `connect_host` is needed when bot and game server are on different hosts.
 
 ## Communication channels
 
@@ -75,12 +48,12 @@ The plugin is the executing side of the panel's **game administrators** feature:
 
 - **Protocol**: a length-prefixed `QGA1` frame is layered on top of the existing `v2|` envelope (the frame body is still that envelope), capped at 2 MiB per frame so it can carry a configuration file of several hundred kilobytes. Both formats coexist on the same port, so older clients are unaffected. Fields, operations, and error codes are documented in the [communication protocol reference](../../zh-CN/reference/communication-protocol.md).
 - **Capability probe**: the panel first sends the legacy text command `game-admin-capabilities`. A plugin that replies `QGA1` supports the feature; **a plugin that predates it replies with something else, and the panel then asks the operator to upgrade the plugin** instead of failing silently.
-- **Shared implementation**: the EXILED and LabAPI builds use the same shared code, so permission semantics and validation rules match exactly; the `Framework` field in each reply states which build answered.
+- The `Framework` field in LabAPI replies contains `LabAPI`.
 - **Write safety**: every participating file is recorded in a durable transaction journal before any file is replaced, and an interrupted write is rolled back on the next start instead of leaving a half-written permission file.
-- **LabAPI dependency**: keep the `dependencies\0Harmony.dll` layout described in the installation steps above.
+- Install the matching Harmony dependency as described above.
 
 ## Dedicated Server placeholder filtering
 
 Some server/plugin combinations add a `Dedicated Server` placeholder entry. The plugin removes it from `cx` counts and `list` replies so panel views, bot responses, and sampled history contain actual players.
 
-See the [EXILED plugin details](../components/exiled-plugin.md), [LabAPI plugin details](../components/labapi-plugin.md), and [communication protocol reference](../../zh-CN/reference/communication-protocol.md).
+See the [LabAPI plugin details](../components/labapi-plugin.md) and [communication protocol reference](../../zh-CN/reference/communication-protocol.md).

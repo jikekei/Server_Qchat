@@ -136,7 +136,7 @@ Each `Servers[]` entry:
 
 ## Game plugin settings (`config.yml`)
 
-EXILED or LabAPI generates this file on first load.
+LabAPI generates this file on first load.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

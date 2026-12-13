@@ -13,7 +13,7 @@
 [![Release](https://img.shields.io/github/v/release/jikekei/Server_Qchat?style=flat-square&color=2563EB)](https://github.com/jikekei/Server_Qchat/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/jikekei/Server_Qchat/ci.yml?style=flat-square&label=CI)](https://github.com/jikekei/Server_Qchat/actions/workflows/ci.yml)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
-[![游戏插件](https://img.shields.io/badge/Plugin-EXILED%20%7C%20LabAPI-0D9488?style=flat-square)](https://github.com/jikekei/Server_Qchat/releases)
+[![游戏插件](https://img.shields.io/badge/Plugin-LabAPI-0D9488?style=flat-square)](https://github.com/jikekei/Server_Qchat/releases)
 [![QQ Bot](https://img.shields.io/badge/QQ%20Bot-%E5%AE%98%E6%96%B9%20%7C%20NapCat-0EA5E9?style=flat-square)](https://bot.q.qq.com/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-16A34A?style=flat-square)](../../LICENSE)
 
@@ -41,7 +41,7 @@
 - **实时 Web 控制台**。桌面和移动端可查看彩色日志、按级别过滤，以及回看历史日志。向上滚动时保留当前位置，点击「跟随日志」回到最新输出。总览显示 24 小时在线趋势和资源占用。
 - **游戏管理员与权限组**。在面板里编辑各服管理员、权限组徽章和权限节点，支持跨服复制分组。插件在线应用修改，撤销在线管理员权限无需重启。
 - **双引擎 QQ 机器人**。支持腾讯官方 QQ 机器人（OpenAPI v2）与 NapCat（OneBot 11），可在线切换。玩家可用 `.ac <内容>` 向指定 QQ 群发送求助。
-- **团队协作与插件**。提供多账号角色权限管理与操作审计。EXILED 插件以 `9.15.2` 为构建依赖，LabAPI 插件以 `1.1.7` 为构建依赖。可选用 MySQL 记录玩家统计、同步封禁。
+- **团队协作与插件**。提供多账号角色权限管理与操作审计。游戏服通过 LabAPI 插件接入。可选用 MySQL 记录玩家统计、同步封禁。
 
 ## 面板概览
 
@@ -73,7 +73,9 @@ cp appsettings.Example.json appsettings.Local.json
 
 ### 2. 安装游戏插件
 
-按游戏服使用的框架下载 EXILED 或 LabAPI 插件包。按插件指南部署 `Server_Qcha.dll` 和随包提供的 `dependencies/`，并配置与 Bot 一致的通信令牌。 [插件指南](guides/plugin-guide.md)
+> 自 v2.4.4-beta.3 起，项目仅支持 LabAPI，停止维护和发布 EXILED 插件。
+
+按游戏版本下载对应的 LabAPI 插件包。按插件指南部署 `Server_Qcha.dll` 和随包提供的 `dependencies/`，并配置与 Bot 一致的通信令牌。 [插件指南](guides/plugin-guide.md)
 
 ### 3. 启动服务
 
@@ -103,7 +105,7 @@ graph LR
   end
   subgraph Servers["SCP:SL 专用服务器"]
     Game["游戏服进程"]
-    Plugin["EXILED 或 LabAPI 插件"]
+    Plugin["LabAPI 插件"]
   end
   Browser <--> Web
   Web <--> Data

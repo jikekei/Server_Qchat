@@ -8,6 +8,8 @@
 
 # EXILED → LabAPI 迁移记录
 
+> 自 v2.4.4-beta.3 起，项目仅支持 LabAPI，停止维护和发布 EXILED 插件。本页记录旧版迁移过程。部署请参阅 [LabAPI 插件指南](../guides/plugin-guide.md)。
+
 | | 源 | 目标 |
 |---|---|---|
 | 目录 | `server/` | `server-labapi/` |
@@ -114,7 +116,7 @@ public override Version RequiredApiVersion => LabApiProperties.CurrentVersion;
 
 - **TCP 协议、端口分配、AuthToken 双向鉴权、半关闭定界、心跳指数退避**：一行未改。
 - **`.ac` 客户端指令**：逻辑与回显一致，仅把广播调用换成 LabAPI 的形式。
-- **旧 EXILED 版 `server/`**：完整保留、未删除，可随时回滚。
+- **旧 EXILED 版 `server/`**：仅保留历史源码。
 - 交接文档里记录的既有技术债（`PlayerRepository` 无建表脚本、`/setadmin` 未真写权限、
   测试覆盖近零）**依然存在**，与本次迁移无关。
 
@@ -128,8 +130,3 @@ public override Version RequiredApiVersion => LabApiProperties.CurrentVersion;
 - [x] `RoleTypeId` / `Team` 枚举成员逐一对照游戏程序集核验，无成员被移除
 - [ ] **未做运行时联调**：需在测试端口实际起服，验证注册 → 心跳 → 指令 → `.ac` 全链路
 - [ ] 未验证与机器人端的 Token 组合下命令通道鉴权是否正常
-
-## 5. 回滚
-
-`plugins/<端口>/Server_Qcha.dll` 换回 EXILED 版构建产物，并切回 EXILED 加载器即可。
-两版配置键名一致，`config.yml` 可直接复用。

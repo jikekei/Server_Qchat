@@ -99,7 +99,7 @@ Players online: 24
 | Capability | API query edition | Full Qridge (`Server_Qcha.Bot` + Daemon) |
 |---|---|---|
 | Purpose | Fast player-count query | Full operations, supervision, community integration, and panel |
-| Game plugin | Not required | Requires EXILED or LabAPI plugin |
+| Game plugin | Not required | Requires the LabAPI plugin |
 | LocalAdmin daemon | Not included | Independent daemon and crash recovery |
 | Web panel | None | Vue 3 and Element Plus control panel |
 | Group commands | Player-count query | Broadcast, moderation, round control, and more |

@@ -295,7 +295,7 @@ SCP人数:1
 | 字段 | 说明 |
 |------|------|
 | `Revision` | 参与文件内容与路径的哈希，任一文件变化即改变 |
-| `Framework` | `EXILED` 或 `LABAPI` |
+| `Framework` | `LabAPI`（旧版 EXILED 插件返回 `EXILED`） |
 | `Catalog` | 该框架的权限目录（键 + 显示名） |
 | `Groups` / `Members` | 权限组与管理员列表 |
 
@@ -759,4 +759,4 @@ function sendNotification(host, port, type, data) {
 4. **命令区分大小写**：`cx` ≠ `Cx`，所有命令均为**全小写**
 5. **参数分隔符是 `&`**：不是空格，例如 `bc&消息内容`、`kick&ID&原因&时间`
 6. **Token 不要硬编码**：使用配置文件或环境变量管理
-7. **自动端口发现**：如果你的工具需要发现游戏服的实际端口，可以向机器人的通知端口发送一次 `register`，或者读取 EXILED 插件的日志输出
+7. **自动端口发现**：如果你的工具需要发现游戏服的实际端口，可以向机器人的通知端口发送一次 `register`，或者读取 LabAPI 插件的日志输出

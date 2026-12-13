@@ -27,7 +27,7 @@
 
 - [项目中文主页](zh-CN/README.md)
 - [机器人组件](zh-CN/components/bot.md)
-- [EXILED 插件](zh-CN/components/exiled-plugin.md)
+- [EXILED 插件（已停止支持，仅供旧版参考）](zh-CN/components/exiled-plugin.md)
 - [LabAPI 插件](zh-CN/components/labapi-plugin.md)
 - [EXILED 迁移到 LabAPI](zh-CN/components/exiled-to-labapi-migration.md)
 

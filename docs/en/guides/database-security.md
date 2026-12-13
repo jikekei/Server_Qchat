@@ -70,4 +70,4 @@ Commit `8003a02` introduced the test containing credentials. Local branches and 
 
 Local branch and tag history was reported cleaned of `.dll`, `.exe`, `.pdb`, `.nupkg`, and build/cache directories such as `bin/`, `obj/`, `packages/`, and root `net6.0/`. Current-index and local-history scans found no matching files, and `.gitignore` covers these outputs.
 
-The EXILED plugin restores `ExMod.Exiled` 9.5.0 from NuGet; the LabAPI API restores `Northwood.LabAPI` 1.1.7 from Northwood's NuGet feed. Both plugin projects also need some game-provided references, which are not stored in this repository. Point `SCPSL_REFERENCES` to `SCPSL_Data/Managed` in a legally installed SCP:SL Dedicated Server. See [`Northwood.LabAPI`](https://www.nuget.org/packages/Northwood.LabAPI) and [`ExMod.Exiled`](https://www.nuget.org/packages/ExMod.Exiled/9.5.0).
+Set `SCPSL_REFERENCES` to the dedicated server’s `SCPSL_Data/Managed` directory. See the [LabAPI build instructions](../components/labapi-plugin.md) for version-specific dependencies.

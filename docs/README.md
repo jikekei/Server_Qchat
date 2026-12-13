@@ -26,7 +26,7 @@ The documentation is organized by language. The English guides are translations 
 ### Component guides
 
 - [Server_Qcha.Bot](en/components/bot.md)
-- [EXILED plugin](en/components/exiled-plugin.md)
+- [EXILED plugin (unsupported, archived)](en/components/exiled-plugin.md)
 - [LabAPI plugin](en/components/labapi-plugin.md)
 
 ### Releases

@@ -10,7 +10,7 @@
 
 [English documentation index](../README.md) · [简体中文](../../zh-CN/components/labapi-plugin.md) · [Project homepage](../../../README.md)
 
-The LabAPI plugin connects an SCP:SL game server to the Server_Qcha bot. It is the LabAPI migration of the EXILED plugin: features and the TCP protocol are intended to match, so no bot-side changes are required.
+Starting with v2.4.4-beta.3, the project supports only LabAPI. EXILED plugins are no longer maintained or distributed. Existing installations can reuse their TCP ports and authentication tokens.
 
 - [Migration notes and behavior differences](../../zh-CN/components/exiled-to-labapi-migration.md)
 - [TCP protocol reference](../../zh-CN/reference/communication-protocol.md)

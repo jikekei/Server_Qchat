@@ -8,6 +8,8 @@
 
 # Server_Qcha — EXILED Plugin
 
+> Starting with v2.4.4-beta.3, the project supports only LabAPI. EXILED plugins are no longer maintained or distributed. This page is for legacy installations. See the [LabAPI guide](labapi-plugin.md) for current deployments.
+
 [English documentation index](../README.md) · [简体中文](../../zh-CN/components/exiled-plugin.md) · [Project homepage](../../../README.md)
 
 This plugin runs inside an SCP:SL Dedicated Server. It opens a TCP command listener, receives text commands from external clients such as Server_Qcha.Bot, executes supported operations in the game, and returns a response.

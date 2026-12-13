@@ -13,7 +13,7 @@
 [![Release](https://img.shields.io/github/v/release/jikekei/Server_Qchat?style=flat-square&color=2563EB)](https://github.com/jikekei/Server_Qchat/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/jikekei/Server_Qchat/ci.yml?style=flat-square&label=CI)](https://github.com/jikekei/Server_Qchat/actions/workflows/ci.yml)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
-[![Game plugins](https://img.shields.io/badge/Plugin-EXILED%20%7C%20LabAPI-0D9488?style=flat-square)](https://github.com/jikekei/Server_Qchat/releases)
+[![Game plugins](https://img.shields.io/badge/Plugin-LabAPI-0D9488?style=flat-square)](https://github.com/jikekei/Server_Qchat/releases)
 [![QQ Bot](https://img.shields.io/badge/QQ%20Bot-Official%20%7C%20NapCat-0EA5E9?style=flat-square)](https://bot.q.qq.com/)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-16A34A?style=flat-square)](LICENSE)
 
@@ -41,7 +41,7 @@
 - **Live web console.** View color-coded logs on desktop or mobile and filter by level. Scrolling back keeps your place, and the follow control jumps to the latest output. The dashboard shows 24-hour player trends and resource usage.
 - **In-game admins and permission groups.** Edit administrators, group badges, and individual permissions in the panel, and copy groups between servers. Plugins apply changes live, including revoking an online administrator's access.
 - **Two QQ bot engines.** Use Tencent's official QQ Bot (OpenAPI v2) or NapCat (OneBot 11), and switch while the bot is running. Players can send `.ac <message>` in-game to ask for help in a configured QQ group.
-- **Team access and game plugins.** Manage roles across multiple accounts and review operator actions. The plugins are built against EXILED `9.15.2` and LabAPI `1.1.7` respectively. Optional MySQL integration records player statistics and synchronizes bans.
+- **Team access and game plugins.** Manage roles across multiple accounts and review operator actions. Game servers connect through the LabAPI plugin. Optional MySQL integration records player statistics and synchronizes bans.
 
 ## The panel at a glance
 
@@ -73,7 +73,9 @@ cp appsettings.Example.json appsettings.Local.json
 
 ### 2. Install a game plugin
 
-Download the EXILED or LabAPI package for your server's framework. Follow the plugin guide to install `Server_Qcha.dll` and the included `dependencies/` directory, then set the token to match the bot. [Plugin guide](docs/en/guides/plugin-guide.md)
+> Starting with v2.4.4-beta.3, the project supports only LabAPI. EXILED plugins are no longer maintained or distributed.
+
+Download the LabAPI package for your game version. Follow the plugin guide to install `Server_Qcha.dll` and the included `dependencies/` directory, then set the token to match the bot. [Plugin guide](docs/en/guides/plugin-guide.md)
 
 ### 3. Start the services
 
@@ -103,7 +105,7 @@ graph LR
   end
   subgraph Servers["SCP:SL dedicated servers"]
     Game["Game server process"]
-    Plugin["EXILED or LabAPI plugin"]
+    Plugin["LabAPI plugin"]
   end
   Browser <--> Web
   Web <--> Data

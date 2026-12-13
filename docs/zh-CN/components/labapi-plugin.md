@@ -12,7 +12,7 @@
 
 SCPSL 服务端插件：把游戏服与 QQ 机器人后台双向打通。
 
-本目录是 `server/`（EXILED 版）的 **LabAPI 迁移版本**，功能等价、**通信协议完全一致，机器人端无需任何改动**。
+自 v2.4.4-beta.3 起，项目仅支持 LabAPI，停止维护和发布 EXILED 插件。从旧版迁移时可沿用通信端口和令牌。
 
 - 迁移对照表与行为差异 → [EXILED 到 LabAPI 迁移说明](exiled-to-labapi-migration.md)
 - TCP 协议细节 → [通信协议参考](../reference/communication-protocol.md)
