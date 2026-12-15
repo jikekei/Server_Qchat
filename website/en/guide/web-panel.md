@@ -30,6 +30,8 @@ flowchart LR
 - Supports single-server, batch queue, daily scheduled checks, one-time booked updates, and password-protected Steam beta branches (`v2.4.4-beta.4+`).
 - Deduplicates shared build files across instances under `localadmin-backups` with automatic 7-day retention cleanup.
 
+For beta.5 bulk LabAPI plugin updates, automatic rollback is based on the game server startup check. A running game server does not confirm the Qcha command service. Before a bulk rollout, update one port and run a read-only panel query.
+
 ## Live Game Admin Editor (`QGA1`)
 
 With `game-admin.manage` panel permission and `0Harmony.dll` deployed alongside the LabAPI plugin:

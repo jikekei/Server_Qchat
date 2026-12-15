@@ -1652,9 +1652,10 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         job.Message = message;
         job.Error = error;
 
-        if (success || state == "canceled")
+        if (success || state is "canceled" or "skipped")
         {
-            Log(instance, job, "info", message ?? error ?? "更新完成");
+            Log(instance, job, state is "unverified" or "awaitingStartup" or "skipped" ? "warn" : "info",
+                message ?? error ?? "更新完成");
             _log.LogInformation("服务器 [{Id}] 更新结束（{State}）：{Message}", instance.Id, job.State, message ?? error);
         }
         else

@@ -43,6 +43,7 @@ public sealed partial class ServerUpdateService
 
     public async Task InstallPluginsAsync(ProductRelease release, string[] ids, CancellationToken ct)
     {
+        var pending = new List<(LocalServerInstance Instance, string Source, (string Root, string Plugin, bool Beta) Paths)>();
         if (ids.Length == 0) throw new InvalidOperationException("请选择服务器");
         foreach (var id in ids.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -55,12 +56,52 @@ public sealed partial class ServerUpdateService
             var dll = Path.Combine(source, "Server_Qcha.dll");
             if (PluginVersion(dll) != version || !File.Exists(Path.Combine(source, "dependencies", "0Harmony.dll")))
                 throw new InvalidDataException("插件版本或依赖与发布包不符");
-            if (!instance.TryBeginUpdate()) throw new InvalidOperationException(instance.Name + " 正在更新");
-            var job = new UpdateJob { ServerId = id, StartedAt = DateTime.Now, Mode = "plugin",
-                WasRunning = instance.Running, Cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token) };
-            _jobs[id] = job;
-            job.Completion = Task.Run(() => ApplyPluginAsync(instance, job, source, paths));
+            pending.Add((instance, source, paths));
         }
+
+        var jobs = new List<(LocalServerInstance Instance, UpdateJob Job, string Source, (string Root, string Plugin, bool Beta) Paths)>();
+        try
+        {
+            foreach (var (instance, source, paths) in pending)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!instance.TryBeginUpdate()) throw new InvalidOperationException(instance.Name + " 正在更新");
+                jobs.Add((instance, new UpdateJob { ServerId = instance.Id, StartedAt = DateTime.Now, Mode = "plugin",
+                    WasRunning = instance.Running, Cts = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token) }, source, paths));
+            }
+        }
+        catch
+        {
+            foreach (var (instance, job, _, _) in jobs)
+            {
+                instance.EndUpdate();
+                job.Cts.Dispose();
+            }
+            throw;
+        }
+
+        foreach (var (instance, job, _, _) in jobs)
+            _jobs[instance.Id] = job;
+
+        var completion = Task.Run(async () =>
+        {
+            bool blocked = false;
+            foreach (var (instance, job, source, paths) in jobs)
+            {
+                if (blocked || job.Cts.IsCancellationRequested)
+                {
+                    Finish(instance, job, false, blocked ? "前一个端口未通过验证，未更新此端口" : "插件更新已取消",
+                        null, state: blocked ? "skipped" : "canceled");
+                    instance.EndUpdate();
+                    job.Cts.Dispose();
+                    continue;
+                }
+                await ApplyPluginAsync(instance, job, source, paths);
+                blocked = job.State is "unverified" or "failed";
+            }
+        });
+        foreach (var (_, job, _, _) in jobs)
+            job.Completion = completion;
     }
 
     private async Task ApplyPluginAsync(LocalServerInstance instance, UpdateJob job, string source,
@@ -68,7 +109,9 @@ public sealed partial class ServerUpdateService
     {
         var ct = job.Cts.Token;
         var changed = new List<(string Target, string? Backup)>();
-        bool restart = job.WasRunning;
+        // 进入本端口的处理阶段时再取状态，以用户在排队期间的启停为准。
+        bool restart = instance.Running;
+        bool stoppedForUpdate = false;
         try
         {
             if (restart)
@@ -86,8 +129,12 @@ public sealed partial class ServerUpdateService
             ct.ThrowIfCancellationRequested();
             job.State = "applying";
             instance.SetStartBlocked(true);
-            if (instance.Running && !await StopInstanceAsync(instance, job, ct))
-                throw new IOException("无法停止游戏进程");
+            if (instance.Running)
+            {
+                if (!await StopInstanceAsync(instance, job, ct))
+                    throw new IOException("无法停止游戏进程");
+                stoppedForUpdate = true;
+            }
             var current = PluginPaths(instance);
             if (current != paths) throw new IOException("游戏版本或插件路径已变化，请重新检查");
             string deps = paths.Beta ? Path.Combine(paths.Root, "dependencies", instance.Definition.GamePort.ToString())
@@ -105,21 +152,30 @@ public sealed partial class ServerUpdateService
                 changed.Add((target, saved));
                 File.Copy(file, target, true);
             }
-            string message = "插件文件已更新，下次启动生效";
-            if (restart)
+            if (!restart)
             {
-                long beforeStart = instance.LastSeq;
-                instance.ExitInterceptor = info => { job.LastExit = info; return true; };
-                instance.SetStartBlocked(false);
-                var start = instance.Start();
-                if (!start.Success) throw new IOException(start.Error ?? start.Message);
-                job.State = "verifying";
-                if (await VerifyStartupAsync(instance, job, ct) is { } failure) throw new IOException(failure);
-                bool loaded = instance.ReadLines(beforeStart, int.MaxValue, out _, out _, out _)
-                    .Any(line => line.Text.Contains("[Server_Qcha] TCP 命令服务已启动", StringComparison.Ordinal));
-                message = loaded ? "LabAPI 插件已更新，命令服务已启动" : "游戏服已启动，尚未从日志确认插件命令服务";
+                Finish(instance, job, true, "插件文件已更新，待下次启动验证", null, state: "awaitingStartup");
+                return;
             }
-            Finish(instance, job, true, message, null);
+
+            long beforeStart = instance.LastSeq;
+            job.LastExit = null;
+            instance.ExitInterceptor = info => { job.LastExit = info; return true; };
+            instance.SetStartBlocked(false);
+            var start = instance.Start();
+            if (!start.Success) throw new IOException(start.Error ?? start.Message);
+            job.State = "verifying";
+            if (await VerifyStartupAsync(instance, job, ct) is { } failure) throw new IOException(failure);
+            var health = await VerifyPluginCommandAsync(instance, paths.Root, beforeStart, ct);
+            if (!instance.Running || health == PluginCommandHealth.PluginFailed)
+                throw new IOException(!instance.Running ? "游戏进程在插件验证期间退出" : "日志明确报告 Qcha 插件加载或启动失败");
+            if (health != PluginCommandHealth.Healthy)
+            {
+                Finish(instance, job, true, "游戏服已启动，但未验证 Qcha 命令服务；保留更新，跳过本批其余端口",
+                    null, state: "unverified");
+                return;
+            }
+            Finish(instance, job, true, "LabAPI 插件已更新，Qcha 只读查询通过", null);
         }
         catch (Exception ex)
         {
@@ -133,14 +189,25 @@ public sealed partial class ServerUpdateService
                     foreach (var (target, saved) in changed)
                         if (saved == null) File.Delete(target); else File.Copy(saved, target, true);
                 }
-                instance.ExitInterceptor = null;
                 instance.SetStartBlocked(false);
-                if (restart && !instance.Running && !_shutdown.IsCancellationRequested)
+                string recovery = changed.Count > 0 ? "，已恢复旧文件" : "";
+                if (restart && (changed.Count > 0 || stoppedForUpdate || job.LastExit is not null) &&
+                    !instance.Running && !_shutdown.IsCancellationRequested)
                 {
+                    long beforeRecovery = instance.LastSeq;
+                    job.LastExit = null;
                     var resumed = instance.Start();
-                    if (!resumed.Success) throw new IOException(resumed.Error ?? resumed.Message);
+                    if (!resumed.Success)
+                        recovery += "，旧版游戏服启动失败";
+                    else if (await VerifyStartupAsync(instance, job, _shutdown.Token) is not null)
+                        recovery += "，旧版游戏服未通过启动检查";
+                    else if (await VerifyPluginCommandAsync(instance, paths.Root, beforeRecovery, _shutdown.Token)
+                        == PluginCommandHealth.Healthy && instance.Running)
+                        recovery += "，旧版 Qcha 只读查询通过";
+                    else
+                        recovery += "，旧版 Qcha 命令服务尚未验证";
                 }
-                Finish(instance, job, false, null, ex.Message + (changed.Count > 0 ? "，已恢复旧文件" : ""));
+                Finish(instance, job, false, null, ex.Message + recovery);
             }
             catch (Exception rollback) { Finish(instance, job, false, null, ex.Message + "，回滚失败：" + rollback.Message); }
         }

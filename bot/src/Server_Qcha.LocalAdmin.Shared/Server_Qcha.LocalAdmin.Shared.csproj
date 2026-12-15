@@ -13,6 +13,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <Compile Include="../../../server/TcpAuthEnvelope.cs" Link="Socket/TcpAuthEnvelope.cs" />
+    <Compile Include="../../../shared/AdminFrame.cs" Link="GameAdmin/AdminFrame.cs" />
+    <InternalsVisibleTo Include="Server_Qcha.Bot.Tests" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Options" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
