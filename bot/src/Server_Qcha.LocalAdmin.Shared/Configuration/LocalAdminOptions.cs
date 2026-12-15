@@ -59,6 +59,9 @@ public sealed class LocalAdminOptions
     /// </summary>
     public string SteamCmdPath { get; set; } = "";
 
+    /// <summary>包含 plugins 和 dependencies 的 LabAPI 根目录，留空使用运行账号的默认目录。</summary>
+    public string LabApiDirectory { get; set; } = "";
+
     /// <summary>SCP:SL 专用服务器的 Steam App Id（默认 996560）。</summary>
     public int SteamAppId { get; set; } = 996560;
 

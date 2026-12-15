@@ -60,7 +60,7 @@ export const LocalAdminView = {
                       {{ daemon.online ? ('运行中 · PID ' + (daemon.pid || '-')) : '已停止 / 未运行' }}
                     </el-tag>
                     <el-tag v-if="daemon.online && daemon.version" type="info" size="small" effect="plain">
-                      v{{ daemon.version }}
+                      v{{ daemon.version }} {{ daemon.hostPid ? " · Host PID " + daemon.hostPid : "" }}
                     </el-tag>
                   </div>
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
@@ -68,7 +68,7 @@ export const LocalAdminView = {
                       ▶ 启动守护进程
                     </el-button>
                     <el-button v-if="daemon.online" type="warning" plain size="small" :loading="daemon.loading" @click="restartDaemon">
-                      ↻ 重启守护进程
+                      ↻ 热重启管理进程
                     </el-button>
                     <el-button v-if="daemon.online" type="danger" plain size="small" :loading="daemon.loading" @click="stopDaemon">
                       ⏹ 停止守护进程

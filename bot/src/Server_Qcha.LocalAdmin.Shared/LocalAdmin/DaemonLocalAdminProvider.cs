@@ -432,6 +432,24 @@ public sealed class DaemonLocalAdminProvider : ILocalAdminProvider
         return localSearch.ToDto();
     }
 
+    public async Task<SystemInventory?> InventoryAsync(CancellationToken ct)
+    {
+        if (!_options.Enabled) return null;
+        try
+        {
+            using var result = await _http.GetAsync("api/daemon/system", ct);
+            return result.IsSuccessStatusCode ? await result.Content.ReadFromJsonAsync<SystemInventory>(ct) : null;
+        }
+        catch (HttpRequestException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+    }
+
+    public async Task InstallComponentAsync(ComponentInstall request, CancellationToken ct)
+    {
+        using var result = await _http.PostAsJsonAsync("api/daemon/system/install", request, ct);
+        if (!result.IsSuccessStatusCode) throw new InvalidOperationException("守护端忙或尚未升级到支持热更新的版本");
+    }
+
     public async Task<DaemonPingResult?> PingAsync(CancellationToken ct = default)
     {
         try
@@ -483,7 +501,7 @@ public sealed class DaemonLocalAdminProvider : ILocalAdminProvider
                 return new DaemonStatusResult(
                     Online: false,
                     Status: "unresponsive",
-                    Version: "2.4.4-beta.4",
+                    Version: "2.4.4-beta.5",
                     Pid: p.Id,
                     StartTime: p.StartTime,
                     UptimeSeconds: uptime,
@@ -504,7 +522,7 @@ public sealed class DaemonLocalAdminProvider : ILocalAdminProvider
         return new DaemonStatusResult(
             Online: false,
             Status: "offline",
-            Version: "2.4.4-beta.4",
+            Version: "2.4.4-beta.5",
             Pid: null,
             StartTime: null,
             UptimeSeconds: 0,
@@ -571,14 +589,11 @@ public sealed class DaemonLocalAdminProvider : ILocalAdminProvider
 
     public async Task<LocalAdminResult> RestartDaemonAsync(CancellationToken ct = default)
     {
-        var stopRes = await StopDaemonAsync(ct);
-        await Task.Delay(1000, ct);
-        var startRes = await StartDaemonAsync(ct);
-
-        if (startRes.Success)
-            return LocalAdminResult.Ok("守护进程已成功重启并就绪");
-
-        return LocalAdminResult.Fail($"守护进程已停止，但重新拉起失败：{startRes.Error}");
+        using var response = await _http.PostAsync("api/daemon/system/restart", null, ct);
+        if (!response.IsSuccessStatusCode) return LocalAdminResult.Fail("此守护进程不支持热重启，请先升级 Host");
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        return result.GetProperty("success").GetBoolean() ? LocalAdminResult.Ok(result.GetProperty("response").GetString()!)
+            : LocalAdminResult.Fail(result.GetProperty("error").GetString()!);
     }
 
     public Task<LocalAdminResult> ShutdownDaemonAsync(CancellationToken ct = default)

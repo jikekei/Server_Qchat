@@ -83,11 +83,20 @@ try {
             Get-Content -LiteralPath $start.RedirectStandardError -Tail 12
             throw "$($check.File) did not become ready at $($check.Url)"
         }
+        if ($check.File -eq $daemon) {
+            $api = 'http://127.0.0.1:19090/api/daemon'
+            $before = Invoke-RestMethod "$api/status" -Headers $headers -NoProxy
+            $switched = Invoke-RestMethod "$api/system/restart" -Method Post -Headers $headers -NoProxy
+            $after = Invoke-RestMethod "$api/status" -Headers $headers -NoProxy
+            if (!$switched.success -or $before.pid -eq $after.pid -or $before.hostPid -ne $process.Id -or $after.hostPid -ne $process.Id) {
+                throw 'Management restart did not preserve the game host'
+            }
+        }
         Write-Host "Verified $($check.File) from $Runtime ZIP."
     }
 } finally {
     foreach ($process in $processes) {
-        if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+        if (!$process.HasExited) { $process.Kill($true); $process.WaitForExit() }
         $process.Dispose()
     }
     if (Test-Path -LiteralPath $work) {

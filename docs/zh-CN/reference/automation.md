@@ -19,6 +19,8 @@ Bot 和守护进程的可执行文件位于 ZIP 根目录，DLL 和 .NET 运行�
 
 每次发布时，在 GitHub 发布说明顶部用 `> [!NOTE]` 写明升级所依据的版本和需要更新的组件，其余组件注明「无需更新」。仅同步版本号的组件也写「无需更新」。需要重启守护进程时，用 `> [!WARNING]` 提醒安排维护窗口，并说明托管游戏服会停止、在线玩家会断开。自 v2.4.4-beta.3 起，项目仅支持 LabAPI，停止维护和发布 EXILED 插件。发布任务从 beta.3 取用旧版游戏服和 15.0 Public Beta 对应的两个 LabAPI ZIP。
 
+系统更新按 `vX.Y.Z` 或 `vX.Y.Z-beta.N` 标签匹配同版本的 Windows / Linux x64 自包含包。插件升级独立比较程序集版本。发布新版插件时请替换对应的旧附件，旧版游戏使用 `Server_Qcha-LabAPI-vX.Y.Z.zip`，15.0 测试服使用 `Server_Qcha-LabAPI-scpsl-15-public-beta-vX.Y.Z.zip`。包含插件的 ZIP 根目录须有 `Server_Qcha.dll` 和 `dependencies/`，包名中的版本与插件的 AssemblyVersion 前三段一致。
+
 发布任务会解压 Windows 和 Linux ZIP，核对目录布局，再启动包内的守护进程和 Bot，验证守护进程的健康接口及面板静态资源。检查通过后只上传 ZIP。
 
 可在仓库根目录执行以下命令生成本地发布目录，目标目录须尚未存在。

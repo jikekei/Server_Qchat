@@ -137,7 +137,8 @@ public sealed record DaemonStatusResult(
     int ServerCount,
     int RunningServerCount,
     string ListenUri,
-    string? Message = null);
+    string? Message = null,
+    int? HostPid = null);
 
 public sealed record ScpslDiscoveryDto(
     string Recommended,

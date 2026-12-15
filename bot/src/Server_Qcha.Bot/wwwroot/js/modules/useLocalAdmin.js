@@ -90,6 +90,7 @@ async function fetchDaemonStatus() {
       daemon.online = !!res.online;
       daemon.status = res.status || (res.online ? 'running' : 'offline');
       daemon.pid = res.pid;
+      daemon.hostPid = res.hostPid;
       daemon.uptimeSeconds = res.uptimeSeconds || 0;
       daemon.memoryWorkingSetMb = res.memoryWorkingSetMb || 0;
       daemon.memoryPrivateMb = res.memoryPrivateMb || 0;
@@ -159,7 +160,7 @@ async function stopDaemon() {
 async function restartDaemon() {
   try {
     await ElMessageBox.confirm(
-      '确定要重启 Server_Qcha.Daemon 独立守护进程吗？\n\n【高危警示】：重启守护进程会导致受其托管的游戏服一同关闭并按设置重新拉起，在线玩家可能断开连接！',
+      '仅重启管理进程，Host 和游戏进程继续运行。确认热重启？',
       '重启守护进程确认',
       {
         confirmButtonText: '确认重启',

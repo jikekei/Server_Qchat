@@ -45,6 +45,38 @@ public static class LocalAdminEndpoints
         api.MapGet("/update-schedules", GetUpdateSchedulesAsync);
         api.MapPost("/update-schedules", AddUpdateScheduleAsync);
         api.MapDelete("/update-schedules/{id:guid}", RemoveUpdateScheduleAsync);
+        api.MapGet("/system-updates", async (HttpContext ctx, PanelAuthService auth, CancellationToken ct) =>
+        {
+            var (_, error) = await PanelEndpoints.AuthorizeAsync(ctx, auth, PanelPermission.Admin);
+            if (error != null) return error;
+            return Results.Json(await ctx.RequestServices.GetRequiredService<SystemUpdates>().StatusAsync(ct));
+        });
+        api.MapPost("/system-updates/check", async (bool beta, HttpContext ctx, PanelAuthService auth, CancellationToken ct) =>
+        {
+            var (_, error) = await PanelEndpoints.AuthorizeAsync(ctx, auth, PanelPermission.Admin);
+            if (error != null) return error;
+            var service = ctx.RequestServices.GetRequiredService<SystemUpdates>();
+            await service.CheckAsync(beta, ct);
+            return Results.Json(await service.StatusAsync(ct));
+        });
+        api.MapPost("/system-updates/install", async (ComponentInstall request, HttpContext ctx, PanelAuthService auth, CancellationToken ct) =>
+        {
+            var (session, error) = await PanelEndpoints.AuthorizeAsync(ctx, auth, PanelPermission.Admin);
+            if (error != null) return error;
+            try
+            {
+                await ctx.RequestServices.GetRequiredService<SystemUpdates>().InstallAsync(request, ct);
+                await AuditAsync(ctx, session!.Username, "system.install", request.Component,
+                    request.Tag + " " + string.Join(",", request.ServerIds ?? []), true, ct);
+                return Results.Json(new { success = true });
+            }
+            catch (Exception ex)
+            {
+                await AuditAsync(ctx, session!.Username, "system.install", request.Component, ex.Message, false, ct);
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
         api.MapGet("/daemon/status", GetDaemonStatusAsync);
         api.MapPost("/daemon/start", StartDaemonAsync);
         api.MapPost("/daemon/stop", StopDaemonAsync);

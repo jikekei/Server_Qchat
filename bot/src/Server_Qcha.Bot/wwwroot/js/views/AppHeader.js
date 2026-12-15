@@ -1,3 +1,4 @@
+import { SystemUpdates } from './SystemUpdates.js';
 import { computed } from '../deps.js';
 import { session, page, can, theme, toggleTheme, api, clearSession, mobileMenuOpen } from '../api.js';
 import { useAccounts } from '../modules/useAccounts.js';
@@ -19,6 +20,7 @@ const PAGE_META = {
 
 export const AppHeader = {
   name: 'AppHeader',
+  components: { SystemUpdates },
   template: `
     <el-header class="header" height="58px">
       <div class="header-left">
@@ -42,7 +44,7 @@ export const AppHeader = {
             </svg>
           </div>
           <span>Qridge</span>
-          <span class="brand-ver">v2.4.4-beta.4</span>
+          <span class="brand-ver">v2.4.4-beta.5</span>
         </div>
 
         <div class="header-divider"></div>
@@ -53,6 +55,7 @@ export const AppHeader = {
       </div>
 
       <div class="user">
+        <system-updates />
         <button class="theme-btn" @click="toggleTheme"
                 :title="theme === 'dark' ? '切换到亮色主题' : '切换到暗色主题'">
           <svg v-if="theme === 'dark'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">

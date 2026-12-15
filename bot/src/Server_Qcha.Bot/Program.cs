@@ -12,6 +12,8 @@ using Server.Qcat.Services;
 using Server.Qcat.Socket;
 using Server.Qcat.Web;
 
+if (await PanelUpgrade.BootstrapAsync(args)) return;
+
 AppDomain.CurrentDomain.UnhandledException += (s, e) =>
 {
     Console.ForegroundColor = ConsoleColor.Red;
@@ -50,7 +52,7 @@ catch
     // 忽略互斥体创建异常
 }
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = PanelUpgrade.WebRoot });
 
 builder.Logging.ClearProviders();
 var panelLogs = new PanelLogBuffer();
@@ -190,7 +192,13 @@ var secretProblems = SharedSecretPolicy.DescribeWeakSecrets(
     daemonToken: localAdminOptions.DaemonToken);
 SharedSecretPolicy.WriteStartupWarning(secretProblems);
 
+if (webOptions.Enabled)
+{
+    builder.Services.AddSingleton<SystemUpdates>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemUpdates>());
+}
 var app = builder.Build();
+PanelUpgrade.NotifyReady(app);
 
 // 注册退出拦截保护（Daemon 模式安全退出；Embedded 模式二次确认防游戏服掉线）
 ConsoleExitHandler.Initialize(app.Services.GetRequiredService<IHostApplicationLifetime>(), app.Logger, isDaemonMode);

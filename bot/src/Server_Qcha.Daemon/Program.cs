@@ -16,9 +16,11 @@ AppDomain.CurrentDomain.UnhandledException += (s, e) =>
     }
 };
 
+string? hostUrl = Environment.GetEnvironmentVariable(ManagementHost.Parent);
+bool worker = hostUrl != null;
 const string MutexName = @"Local\Server_Qcha_Daemon_SingleInstance";
 Mutex? singleInstanceMutex = null;
-try
+if (!worker) try
 {
     singleInstanceMutex = new Mutex(true, MutexName, out bool isNewInstance);
     if (!isNewInstance)
@@ -41,7 +43,7 @@ builder.Configuration.AddCommandLine(args);
 
 // 确保 data/ 目录存在并完成迁移
 string contentRoot = builder.Environment.ContentRootPath;
-DataDirectoryManager.EnsureDataDirectoryAndMigrate(contentRoot);
+if (!worker) DataDirectoryManager.EnsureDataDirectoryAndMigrate(contentRoot);
 
 // 配置 LocalAdmin
 builder.Services.Configure<LocalAdminOptions>(builder.Configuration.GetSection("LocalAdmin"));
@@ -67,19 +69,30 @@ if (!DaemonHostGuard.ListenUriIsLoopback(listenUri))
     Console.ResetColor();
 }
 
-builder.WebHost.UseUrls(listenUri);
-
-// 注册 LocalAdmin 管理器与内嵌提供方
-builder.Services.AddSingleton<LocalAdminManager>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<LocalAdminManager>());
-builder.Services.AddSingleton<ServerUpdateService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerUpdateService>());
-builder.Services.AddSingleton<ILocalAdminProvider, EmbeddedLocalAdminProvider>();
-
+using var host = worker ? null : new ManagementHost(listenUri);
+string key = host?.Key ?? Environment.GetEnvironmentVariable(ManagementHost.Secret)!;
+builder.WebHost.UseUrls(worker ? "http://127.0.0.1:0" : listenUri);
+if (worker)
+{
+    builder.Services.AddSingleton(sp => new DaemonLocalAdminProvider(
+        new HttpClient(new SocketsHttpHandler { UseProxy = false }),
+        Options.Create(new LocalAdminOptions { DaemonUri = hostUrl!, DaemonToken = key, AutoStartDaemon = false, Enabled = localAdminConfig.Enabled }),
+        sp.GetRequiredService<ILogger<DaemonLocalAdminProvider>>()));
+    builder.Services.AddSingleton<ILocalAdminProvider>(sp => sp.GetRequiredService<DaemonLocalAdminProvider>());
+}
+else
+{
+    // 注册 LocalAdmin 管理器与内嵌提供方
+    builder.Services.AddSingleton<LocalAdminManager>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<LocalAdminManager>());
+    builder.Services.AddSingleton<ServerUpdateService>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<ServerUpdateService>());
+    builder.Services.AddSingleton<ILocalAdminProvider, EmbeddedLocalAdminProvider>();
+}
 var app = builder.Build();
 
 // Daemon 自身退出是高危操作：会连带停止所有由它托管的游戏服。
-DaemonExitHandler.Initialize(app.Services.GetRequiredService<IHostApplicationLifetime>());
+if (!worker) DaemonExitHandler.Initialize(app.Services.GetRequiredService<IHostApplicationLifetime>());
 
 // 守护进程认证：Host 必须对应当前连接。配置了 DaemonToken 时所有接口都要校验 Token；
 // DaemonToken 为空时与旧版本一致不校验 Token（机器人此时也不会发送该请求头），启动时已输出安全警告。
@@ -94,7 +107,13 @@ app.Use(async (context, next) =>
         return;
     }
 
-    if (!SharedSecretPolicy.IsEmpty(options.DaemonToken) &&
+    bool internalRequest = SharedSecretPolicy.FixedTimeEquals(key, context.Request.Headers["X-Daemon-Token"].ToString());
+    if (!worker && internalRequest)
+    {
+        await next();
+        return;
+    }
+    if (worker ? !internalRequest : !SharedSecretPolicy.IsEmpty(options.DaemonToken) &&
         (!context.Request.Headers.TryGetValue("X-Daemon-Token", out var token) ||
          !SharedSecretPolicy.FixedTimeEquals(token.ToString(), options.DaemonToken)))
     {
@@ -103,41 +122,53 @@ app.Use(async (context, next) =>
         return;
     }
 
-    await next();
+    if (host != null && context.Request.Path.StartsWithSegments("/api/daemon") && !context.Request.Path.StartsWithSegments("/api/daemon/system")
+        && context.Request.Path != "/api/daemon/shutdown")
+        await host.ForwardAsync(context);
+    else await next();
 });
 
 // Daemon API 路由
 var api = app.MapGroup("/api/daemon");
 
-api.MapGet("/ping", (LocalAdminManager manager) =>
+if (host != null)
 {
-    int running = manager.Instances.Count(i => i.Running);
-    return Results.Json(new DaemonPingResult("ok", "2.4.4-beta.4", Environment.ProcessId, manager.Instances.Count, running));
-});
-
-api.MapGet("/status", (LocalAdminManager manager, IOptions<LocalAdminOptions> options) =>
+    api.MapGet("/ping", (LocalAdminManager manager) =>
+    {
+        int running = manager.Instances.Count(i => i.Running);
+        return Results.Json(new DaemonPingResult("ok", ReleasePackages.Version, Environment.ProcessId, manager.Instances.Count, running));
+    });
+}
+else
+{
+    api.MapGet("/ping", async (DaemonLocalAdminProvider provider, CancellationToken ct) =>
+    {
+        var ping = await provider.PingAsync(ct);
+        return ping == null ? Results.StatusCode(503) : Results.Json(ping with { Version = ReleasePackages.Version, Pid = Environment.ProcessId });
+    });
+}
+api.MapGet("/status", async (ILocalAdminProvider provider, IOptions<LocalAdminOptions> options, CancellationToken ct) =>
 {
     var proc = Process.GetCurrentProcess();
     proc.Refresh();
     double wsMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
     double privMb = Math.Round(proc.PrivateMemorySize64 / (1024.0 * 1024.0), 1);
     double uptime = Math.Round((DateTime.UtcNow - proc.StartTime.ToUniversalTime()).TotalSeconds, 0);
-    int running = manager.Instances.Count(i => i.Running);
-
+    var ping = provider is DaemonLocalAdminProvider remote ? await remote.PingAsync(ct) : null;
     return Results.Json(new DaemonStatusResult(
         Online: true,
         Status: "running",
-        Version: "2.4.4-beta.4",
+        Version: ReleasePackages.Version,
         Pid: Environment.ProcessId,
         StartTime: proc.StartTime,
         UptimeSeconds: uptime,
         MemoryWorkingSetMb: wsMb,
         MemoryPrivateMb: privMb,
         ThreadCount: proc.Threads.Count,
-        ServerCount: manager.Instances.Count,
-        RunningServerCount: running,
+        ServerCount: ping?.ServerCount ?? 0,
+        RunningServerCount: ping?.RunningCount ?? 0,
         ListenUri: options.Value.DaemonUri,
-        Message: "守护进程正常运行中"));
+        Message: "守护进程正常运行中", HostPid: ping?.Pid));
 });
 
 api.MapGet("/servers", async (ILocalAdminProvider provider, CancellationToken ct) =>
@@ -294,6 +325,35 @@ api.MapPost("/shutdown", (IHostApplicationLifetime lifetime) =>
     return Results.Json(new { success = true, response = "守护进程正在关闭..." });
 });
 
+if (worker)
+{
+    using var parent = Process.GetProcessById(int.Parse(Environment.GetEnvironmentVariable("QCHA_PARENT_PID")!));
+    _ = parent.WaitForExitAsync().ContinueWith(_ => app.Lifetime.StopApplication());
+    await app.StartAsync();
+    string ready = Environment.GetEnvironmentVariable(ManagementHost.Ready)!;
+    File.WriteAllText(ready + ".tmp", app.Urls.Single());
+    File.Move(ready + ".tmp", ready);
+    await app.WaitForShutdownAsync();
+    return;
+}
+
+api.MapGet("/system", (ServerUpdateService updates) => Results.Json(host!.Inventory(updates)));
+api.MapPost("/system/install", (ComponentInstall request, ServerUpdateService updates) =>
+{
+    if (request.Component is not ("daemon" or "plugin") || !ReleasePackages.Valid(request.Tag))
+        return Results.BadRequest();
+    return host!.Install(request, updates, app.Lifetime.ApplicationStopping) ? Results.Ok() : Results.Conflict();
+});
+api.MapPost("/system/restart", async (CancellationToken ct) =>
+{
+    try
+    {
+        await host!.SwitchAsync(null, null, ct);
+        return Results.Json(new { success = true, response = "管理进程已热重启，游戏进程保持运行" });
+    }
+    catch (Exception e) { return Results.Json(new { success = false, error = e.Message }); }
+});
+
 Console.ForegroundColor = ConsoleColor.Cyan;
 Console.WriteLine("================================================================================");
 Console.WriteLine("  Qcha LocalAdmin 独立守护进程 (Server_Qcha.Daemon)");
@@ -304,4 +364,10 @@ Console.WriteLine("  当关闭或重启 Server_Qcha.Bot 面板时，游戏服不
 Console.WriteLine("================================================================================");
 Console.ResetColor();
 
-await app.RunAsync();
+await app.StartAsync();
+string? active = ReleasePackages.Active("Daemon");
+if (active != null && !ReleasePackages.IsNewerFolder(active)) active = null;
+try { await host!.SwitchAsync(active, null, default); }
+catch when (active != null) { await host!.SwitchAsync(null, null, default); }
+_ = host!.MonitorAsync(app.Lifetime.ApplicationStopping);
+await app.WaitForShutdownAsync();
