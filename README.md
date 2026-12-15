@@ -8,8 +8,9 @@
 
 <p><strong>A browser-based operations panel and QQ bot bridge for SCP: Secret Laboratory</strong></p>
 
-<p><strong>English</strong> · <a href="docs/zh-CN/README.md">简体中文</a> · <a href="#key-features">Key features</a> · <a href="#quick-start">Quick start</a> · <a href="#architecture">Architecture</a> · <a href="docs/README.md">Documentation</a></p>
+<p><strong>English</strong> · <a href="docs/zh-CN/README.md">简体中文</a> · <a href="https://jikekei.github.io/Server_Qchat/en/">Wiki Website</a> · <a href="#key-features">Key features</a> · <a href="#quick-start">Quick start</a> · <a href="#architecture">Architecture</a> · <a href="docs/README.md">Documentation</a></p>
 
+[![Wiki Site](https://img.shields.io/badge/Wiki%20Site-Online-3E8BFF?style=flat-square)](https://jikekei.github.io/Server_Qchat/en/)
 [![Release](https://img.shields.io/github/v/release/jikekei/Server_Qchat?style=flat-square&color=2563EB)](https://github.com/jikekei/Server_Qchat/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/jikekei/Server_Qchat/ci.yml?style=flat-square&label=CI)](https://github.com/jikekei/Server_Qchat/actions/workflows/ci.yml)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
