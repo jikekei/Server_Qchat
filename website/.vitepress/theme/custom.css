@@ -1,0 +1,706 @@
+/* ==========================================================================
+   Server_Qcha (Qridge) Facility Telemetry & Control Room Theme
+   Tokens grounded directly in Qridge's official visual system (hero.svg)
+   ========================================================================== */
+
+:root {
+  /* MANDATORY (dark-mode): Apply color-scheme on root element for viewport-wide native UI */
+  color-scheme: light;
+
+  --qridge-blue-light: #1b64d8;
+  --qridge-blue-dark: #3e8bff;
+  --qridge-emerald-light: #0d8a63;
+  --qridge-emerald-dark: #2fd4a0;
+
+  --qridge-canvas: #f7f9fc;
+  --qridge-surface: #ffffff;
+  --qridge-surface-elevated: #f0f4fa;
+  --qridge-border: #c5d2e3;
+  --qridge-border-strong: #8fa3be;
+  --qridge-ink: #111927;
+  --qridge-ink-muted: #425368;
+  --qridge-accent: var(--qridge-blue-light);
+  --qridge-signal: var(--qridge-emerald-light);
+  --qridge-scrollbar-thumb: #6c7f96;
+  --qridge-scrollbar-track: #eaf0f7;
+
+  /* VitePress token bindings (Light) */
+  --vp-c-bg: var(--qridge-canvas);
+  --vp-c-bg-alt: #eef3f9;
+  --vp-c-bg-elv: var(--qridge-surface);
+  --vp-c-bg-soft: #edf2f9;
+  --vp-c-divider: #d3deec;
+  --vp-c-border: var(--qridge-border);
+
+  --vp-c-brand-1: #1b64d8;
+  --vp-c-brand-2: #1552b5;
+  --vp-c-brand-3: #2563eb;
+  --vp-c-brand-soft: color-mix(in oklab, #1b64d8 14%, transparent);
+
+  --vp-font-family-base: 'HarmonyOS Sans SC', 'PingFang SC', 'Segoe UI Variable',
+    'Microsoft YaHei UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
+
+  accent-color: var(--qridge-accent);
+  /* Do NOT transition scrollbar-color (avoids WebKit scrollbar flicker bug 311752) */
+  scrollbar-color: var(--qridge-scrollbar-thumb) var(--qridge-scrollbar-track);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --qridge-canvas: #0a0e14;
+  --qridge-surface: #10151e;
+  --qridge-surface-elevated: #151c27;
+  --qridge-border: #222c3a;
+  --qridge-border-strong: #37485e;
+  --qridge-ink: #e8eef6;
+  --qridge-ink-muted: #9fb0c5;
+  --qridge-accent: var(--qridge-blue-dark);
+  --qridge-signal: var(--qridge-emerald-dark);
+  --qridge-scrollbar-thumb: #6f8299;
+  --qridge-scrollbar-track: #10151e;
+
+  /* VitePress token bindings (Dark) */
+  --vp-c-bg: #0a0e14;
+  --vp-c-bg-alt: #0d121a;
+  --vp-c-bg-elv: #10151e;
+  --vp-c-bg-soft: #141b26;
+  --vp-c-divider: #1d2734;
+  --vp-c-border: #222c3a;
+
+  --vp-c-text-1: #e8eef6;
+  --vp-c-text-2: #a8b8cc;
+  --vp-c-text-3: #7c8ca0;
+
+  --vp-c-brand-1: #3e8bff;
+  --vp-c-brand-2: #5ea0ff;
+  --vp-c-brand-3: #2563eb;
+  --vp-c-brand-soft: color-mix(in oklab, #3e8bff 18%, transparent);
+}
+
+/* Legacy WebKit scrollbar fallback gated by @supports not (scrollbar-color: auto) */
+@supports not (scrollbar-color: auto) {
+  :root {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--qridge-scrollbar-thumb);
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--qridge-scrollbar-track);
+  }
+}
+
+/* Prose reading measure & typography */
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.75;
+}
+
+.vp-doc > div > p {
+  max-inline-size: 74ch;
+}
+
+/* ==========================================================================
+   Responsive Data Tables (keyboard-focusable region + sticky column headers)
+   ========================================================================== */
+
+.qridge-table-region {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  margin-block: 1.25rem;
+  border: 1px solid var(--qridge-border);
+  border-radius: 10px;
+  background: var(--qridge-surface);
+  container-type: inline-size;
+}
+
+.qridge-table-region:focus-visible {
+  outline: 2px solid var(--qridge-accent);
+  outline-offset: 2px;
+}
+
+.qridge-table-region table {
+  display: table;
+  inline-size: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.qridge-table-region thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.qridge-table-region th {
+  background: var(--qridge-surface-elevated);
+  color: var(--qridge-ink);
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+  border-block-end: 1px solid var(--qridge-border);
+}
+
+.qridge-table-region td,
+.qridge-table-region th {
+  padding: 0.68rem 0.9rem;
+  border-inline-start: none;
+  border-inline-end: 1px solid var(--vp-c-divider);
+  border-block-start: none;
+}
+
+.qridge-table-region td:last-child,
+.qridge-table-region th:last-child {
+  border-inline-end: none;
+}
+
+.qridge-table-region tbody tr:not(:last-child) td {
+  border-block-end: 1px solid var(--vp-c-divider);
+}
+
+/* ==========================================================================
+   Mermaid Diagram Surface
+   ========================================================================== */
+
+.qridge-mermaid-card {
+  margin: 1.5rem 0;
+  border: 1px solid var(--qridge-border);
+  border-radius: 12px;
+  background: var(--qridge-surface);
+  overflow: hidden;
+}
+
+.qridge-mermaid-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.85rem;
+  background: var(--qridge-surface-elevated);
+  border-block-end: 1px solid var(--vp-c-divider);
+}
+
+.qridge-mermaid-tag {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.76rem;
+  color: var(--qridge-ink-muted);
+}
+
+.qridge-mermaid-copy {
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid var(--qridge-border);
+  background: var(--qridge-surface);
+  color: var(--qridge-ink);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.qridge-mermaid-copy:hover {
+  border-color: var(--qridge-accent);
+  color: var(--qridge-accent);
+}
+
+.qridge-mermaid-copy:focus-visible {
+  outline: 2px solid var(--qridge-accent);
+  outline-offset: 2px;
+}
+
+.qridge-mermaid-canvas {
+  padding: 1.25rem 1rem;
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.qridge-mermaid-canvas :deep(svg) {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.qridge-mermaid-loading,
+.qridge-mermaid-fallback {
+  padding: 1rem;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.84rem;
+  color: var(--qridge-ink-muted);
+}
+
+/* ==========================================================================
+   Custom Facility Operations Landing Page (QridgeLanding.vue)
+   ========================================================================== */
+
+.VPHome .VPHomeHero,
+.VPHome .VPFeatures {
+  display: none;
+}
+
+.qridge-landing {
+  max-inline-size: 1220px;
+  margin-inline: auto;
+  padding: 2.25rem 1.5rem 4rem;
+}
+
+.qridge-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.12fr);
+  gap: 2.25rem;
+  align-items: center;
+  padding-block: 0.75rem 2.25rem;
+}
+
+.qridge-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.32rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--qridge-signal) 42%, var(--qridge-border));
+  background: color-mix(in oklab, var(--qridge-signal) 10%, var(--qridge-surface));
+  color: var(--qridge-signal);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.qridge-status-dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--qridge-signal);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--qridge-signal) 24%, transparent);
+}
+
+.qridge-title {
+  margin: 1rem 0 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.65rem;
+  font-size: clamp(2.2rem, 4vw, 3.35rem);
+  font-weight: 750;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--qridge-ink);
+}
+
+.qridge-codename {
+  font-family: var(--vp-font-family-mono);
+  font-size: clamp(1.05rem, 1.8vw, 1.35rem);
+  font-weight: 600;
+  padding: 0.15rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--qridge-border);
+  background: var(--qridge-surface-elevated);
+  color: var(--qridge-accent);
+}
+
+.qridge-headline {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.18rem, 1.8vw, 1.42rem);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--qridge-ink);
+  max-inline-size: 46ch;
+}
+
+.qridge-subhead {
+  margin: 0 0 1.5rem;
+  font-size: 0.98rem;
+  line-height: 1.72;
+  color: var(--qridge-ink-muted);
+  max-inline-size: 54ch;
+}
+
+.qridge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-end: 1.65rem;
+}
+
+.qridge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.64rem 1.18rem;
+  border-radius: 9px;
+  font-size: 0.93rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.qridge-btn:focus-visible {
+  outline: 2px solid var(--qridge-accent);
+  outline-offset: 2px;
+}
+
+.qridge-btn-primary {
+  background: var(--vp-c-brand-1);
+  color: #ffffff;
+}
+
+.qridge-btn-primary:hover {
+  background: var(--vp-c-brand-2);
+  color: #ffffff;
+}
+
+:root.dark .qridge-btn-primary {
+  color: #06101f;
+}
+
+.qridge-btn-secondary {
+  background: var(--qridge-surface);
+  border-color: var(--qridge-border-strong);
+  color: var(--qridge-ink);
+}
+
+.qridge-btn-secondary:hover {
+  border-color: var(--qridge-accent);
+  color: var(--qridge-accent);
+}
+
+.qridge-btn-ghost {
+  background: transparent;
+  border-color: var(--qridge-border);
+  color: var(--qridge-ink-muted);
+}
+
+.qridge-btn-ghost:hover {
+  border-color: var(--qridge-border-strong);
+  color: var(--qridge-ink);
+}
+
+.qridge-telemetry-strip {
+  padding-block-start: 1.1rem;
+  border-block-start: 1px solid var(--vp-c-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.qridge-ecg-svg {
+  inline-size: 210px;
+  block-size: 34px;
+  color: var(--qridge-signal);
+}
+
+.qridge-port-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.qridge-port-chips code {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem;
+  padding: 0.2rem 0.52rem;
+  border-radius: 6px;
+  background: var(--qridge-surface);
+  border: 1px solid var(--qridge-border);
+  color: var(--qridge-ink-muted);
+}
+
+/* Console Preview Window */
+.qridge-console-frame {
+  border: 1px solid var(--qridge-border);
+  border-radius: 14px;
+  background: var(--qridge-surface);
+  overflow: hidden;
+}
+
+.qridge-console-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--qridge-surface-elevated);
+  border-block-end: 1px solid var(--qridge-border);
+}
+
+.qridge-window-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.qridge-window-dots span {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--qridge-border-strong);
+}
+
+.qridge-window-host {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.78rem;
+  color: var(--qridge-ink-muted);
+}
+
+.qridge-stage-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--qridge-canvas);
+  border: 1px solid var(--qridge-border);
+}
+
+.qridge-stage-tab {
+  padding: 0.24rem 0.62rem;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--qridge-ink-muted);
+  font-size: 0.77rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qridge-stage-tab.active {
+  background: var(--qridge-surface);
+  color: var(--qridge-accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.qridge-stage-tab:focus-visible {
+  outline: 2px solid var(--qridge-accent);
+  outline-offset: 1px;
+}
+
+.qridge-stage-image img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.qridge-stage-topology {
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.qridge-topo-item {
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--qridge-border);
+  background: var(--qridge-canvas);
+}
+
+.qridge-topo-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-block-end: 0.25rem;
+}
+
+.qridge-topo-layer {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--qridge-signal);
+}
+
+.qridge-topo-port {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.75rem;
+  color: var(--qridge-accent);
+}
+
+.qridge-topo-bin {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--qridge-ink);
+  margin-block-end: 0.25rem;
+}
+
+.qridge-topo-desc {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--qridge-ink-muted);
+}
+
+.qridge-topo-link {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--qridge-accent);
+  margin-block-top: 0.35rem;
+}
+
+/* Release Channel Banner */
+.qridge-channel-banner {
+  margin-block: 0.5rem 2.75rem;
+  padding: 1rem 1.25rem;
+  border-radius: 11px;
+  border: 1px solid var(--qridge-border);
+  border-inline-start: 4px solid var(--qridge-accent);
+  background: var(--qridge-surface);
+}
+
+.qridge-channel-label {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--qridge-ink);
+  margin-block-end: 0.3rem;
+}
+
+.qridge-channel-text {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--qridge-ink-muted);
+}
+
+/* Architectural Capabilities & Scenario Routes */
+.qridge-section {
+  margin-block-top: 2.75rem;
+}
+
+.qridge-section-title {
+  margin: 0 0 1.25rem;
+  padding-block-end: 0.65rem;
+  border-block-end: 1px solid var(--vp-c-divider);
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--qridge-ink);
+}
+
+.qridge-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.qridge-ledger-item {
+  padding: 1.15rem 1.2rem;
+  border: 1px solid var(--qridge-border);
+  border-radius: 10px;
+  background: var(--qridge-surface);
+}
+
+.qridge-ledger-tag {
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--qridge-accent);
+  margin-block-end: 0.4rem;
+}
+
+.qridge-ledger-title {
+  margin: 0 0 0.45rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.38;
+  color: var(--qridge-ink);
+}
+
+.qridge-ledger-body {
+  margin: 0;
+  font-size: 0.89rem;
+  line-height: 1.65;
+  color: var(--qridge-ink-muted);
+}
+
+.qridge-route-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.qridge-route-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 1.05rem 1.2rem;
+  border-radius: 10px;
+  border: 1px solid var(--qridge-border);
+  background: var(--qridge-surface);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.qridge-route-link:hover {
+  border-color: var(--qridge-accent);
+}
+
+.qridge-route-link:focus-visible {
+  outline: 2px solid var(--qridge-accent);
+  outline-offset: 2px;
+}
+
+.qridge-route-role {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--qridge-signal);
+}
+
+.qridge-route-title {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--qridge-ink);
+}
+
+.qridge-route-desc {
+  font-size: 0.88rem;
+  line-height: 1.58;
+  color: var(--qridge-ink-muted);
+}
+
+/* Forced Colors Mode (Windows High Contrast) accessibility support */
+@media (forced-colors: active) {
+  .qridge-status-pill,
+  .qridge-console-frame,
+  .qridge-ledger-item,
+  .qridge-route-link,
+  .qridge-channel-banner,
+  .qridge-table-region,
+  .qridge-mermaid-card {
+    border: 1px solid CanvasText;
+  }
+
+  .qridge-stage-tab.active,
+  .qridge-btn-primary {
+    outline: 2px solid Highlight;
+  }
+
+  .qridge-status-dot {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .qridge-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .qridge-ledger-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .qridge-landing {
+    padding-inline: 1rem;
+  }
+
+  .qridge-ledger-grid,
+  .qridge-route-grid {
+    grid-template-columns: 1fr;
+  }
+}

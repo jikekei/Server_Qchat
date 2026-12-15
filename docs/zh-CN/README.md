@@ -8,8 +8,9 @@
 
 <p><strong>现代化的 SCP: Secret Laboratory 浏览器运维面板与 QQ 机器人桥接系统</strong></p>
 
-<p><a href="../../README.md">English</a> · <strong>简体中文</strong> · <a href="#核心特性">核心特性</a> · <a href="#快速开始">快速开始</a> · <a href="#系统架构">系统架构</a> · <a href="../README.zh-CN.md">完整文档</a></p>
+<p><a href="../../README.md">English</a> · <strong>简体中文</strong> · <a href="https://jikekei.github.io/Server_Qchat/">在线 Wiki 网站</a> · <a href="#核心特性">核心特性</a> · <a href="#快速开始">快速开始</a> · <a href="#系统架构">系统架构</a> · <a href="../README.zh-CN.md">完整文档</a></p>
 
+[![在线 Wiki](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%20Wiki-jikekei.github.io-3E8BFF?style=flat-square)](https://jikekei.github.io/Server_Qchat/)
 [![Release](https://img.shields.io/github/v/release/jikekei/Server_Qchat?style=flat-square&color=2563EB)](https://github.com/jikekei/Server_Qchat/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/jikekei/Server_Qchat/ci.yml?style=flat-square&label=CI)](https://github.com/jikekei/Server_Qchat/actions/workflows/ci.yml)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square)](https://dotnet.microsoft.com/)
