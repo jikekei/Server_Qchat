@@ -23,13 +23,47 @@ internal sealed class ManagementHost : IDisposable
     }
 
     private int _installing;
+    private sealed record Pending(Guid Id, Worker Previous, Worker Candidate);
+    private volatile Pending? _pending;
+
+    public async Task<bool> FinishAsync(Guid id, bool commit)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_pending is not { } pending || pending.Id != id) return false;
+            bool accept = commit && !pending.Candidate.Process.HasExited;
+            if (accept)
+            {
+                ReleasePackages.Activate("Daemon", pending.Candidate.Folder);
+                Stop(pending.Previous.Process);
+                _message = "联动更新成功";
+            }
+            else
+            {
+                _active = pending.Previous;
+                Stop(pending.Candidate.Process);
+                _message = "联动更新未完成，已恢复管理进程 " + pending.Previous.Version;
+            }
+            _pending = null;
+            return accept == commit;
+        }
+        finally { _gate.Release(); }
+    }
+
+    private async Task ExpireAsync(Guid id)
+    {
+        await Task.Delay(TimeSpan.FromMinutes(3));
+        await FinishAsync(id, false);
+    }
+
     private volatile string? _message;
     public SystemInventory Inventory(ServerUpdateService updates) =>
-        new(updates.Plugins(), _active?.Version, _message, Volatile.Read(ref _installing) != 0);
+        new(updates.Plugins(), _active?.Version, _message, Volatile.Read(ref _installing) != 0, ReleasePackages.Version);
 
     public bool Install(ComponentInstall request, ServerUpdateService updates, CancellationToken ct)
     {
-        if (Interlocked.Exchange(ref _installing, 1) != 0) return false;
+        if (_pending != null || Interlocked.Exchange(ref _installing, 1) != 0) return false;
         _message = "正在获取 GitHub 发布包…";
         _ = Task.Run(async () =>
         {
@@ -38,19 +72,21 @@ internal sealed class ManagementHost : IDisposable
                 var release = await ReleasePackages.GetAsync(request.Tag, ct);
                 if (request.Component == "daemon")
                 {
-                    if (_active == null || ReleasePackages.Order(release.Version) <= ReleasePackages.Order(_active.Version))
+                    if (release.RequiresHost(ReleasePackages.Version))
+                        throw new InvalidOperationException("请在维护窗口更新 Host");
+                    if (_active == null || !release.Changes(_active.Version))
                         throw new InvalidOperationException("无需更新守护进程");
                     var folder = await ReleasePackages.ExtractAsync(release.Package ?? throw new IOException("无匹配安装包"), ct);
                     if (!File.Exists(Path.Combine(folder, "runtime", "Server_Qcha.Daemon.dll")))
                         throw new IOException("缺少管理进程文件");
                     _message = "正在验证新版与 Host 的连接…";
-                    await SwitchAsync(folder, release.Version, ct);
+                    await SwitchAsync(folder, release.Version, ct, request.Transaction);
                     _message = "守护进程已切换至 " + release.Version;
                 }
                 else
                 {
                     await updates.InstallPluginsAsync(release, request.ServerIds ?? [], ct);
-                    _message = "插件任务已提交，请查看各服状态";
+                    _message = "插件任务已处理，请查看各服状态，共享插件替换后需启动验证";
                 }
             }
             catch (Exception ex) { _message = "更新失败：" + ex.Message; }
@@ -59,13 +95,14 @@ internal sealed class ManagementHost : IDisposable
         return true;
     }
 
-    public async Task SwitchAsync(string? folder, string? expected, CancellationToken ct)
+    public async Task SwitchAsync(string? folder, string? expected, CancellationToken ct, Guid? transaction = null)
     {
         if (!await _gate.WaitAsync(0, ct)) throw new InvalidOperationException("守护进程正在切换");
         Process? candidate = null;
         var ready = Path.Combine(ReleasePackages.Root, Guid.NewGuid() + ".ready");
         try
         {
+            if (_pending != null) throw new InvalidOperationException("等待面板确认联动更新");
             Directory.CreateDirectory(ReleasePackages.Root);
             folder ??= _active?.Folder ?? Path.GetDirectoryName(Environment.ProcessPath!)!;
             var exe = Path.Combine(folder, ReleasePackages.Exe("Daemon"));
@@ -99,10 +136,15 @@ internal sealed class ManagementHost : IDisposable
                     throw new InvalidOperationException("新版管理进程无法读取当前 Host 状态");
             }
             var old = _active;
-            if (expected != null) ReleasePackages.Activate("Daemon", folder);
+            if (expected != null && transaction == null) ReleasePackages.Activate("Daemon", folder);
             _active = new(candidate, uri, folder, ping.Version);
             candidate = null;
-            if (old != null) _ = RetireAsync(old);
+            if (old != null && transaction is Guid id)
+            {
+                _pending = new(id, old, _active);
+                _ = ExpireAsync(id);
+            }
+            else if (old != null) _ = RetireAsync(old);
         }
         finally
         {
@@ -160,6 +202,11 @@ internal sealed class ManagementHost : IDisposable
         {
             await Task.Delay(2000, ct);
             if (_active is not { } worker || !worker.Process.HasExited) continue;
+            if (_pending is { } pending)
+            {
+                await FinishAsync(pending.Id, false);
+                continue;
+            }
             try { await SwitchAsync(worker.Folder, null, ct); }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); }
         }
@@ -175,6 +222,7 @@ internal sealed class ManagementHost : IDisposable
 
     public void Dispose()
     {
+        Stop(_pending?.Previous.Process);
         Stop(_active?.Process);
         _client.Dispose();
     }

@@ -105,6 +105,95 @@ public class ServerUpdateServiceTests
         return new Env { Manager = manager, Updater = updater, Root = root, Live = live };
     }
 
+    [Fact]
+    public async Task FourServersCanShareOnePluginAndKeepTwoIndependentCopies()
+    {
+        await using var env = Create(options =>
+        {
+            var game = options.Servers.First().ExecutablePath;
+            options.LabApiDirectory = Path.GetDirectoryName(game)!;
+            for (int i = 2; i <= 4; i++)
+                options.Servers.Add(new LocalServerDefinition
+                    { Id = $"server{i}", Name = $"{i}服", ExecutablePath = game, GamePort = 7776 + i });
+        });
+        var managed = Directory.CreateDirectory(Path.Combine(env.Live, "SCPSL_Data", "Managed"));
+        File.WriteAllText(Path.Combine(managed.FullName, "LabApi.dll"), "");
+        foreach (var scope in new[] { "global", "7779", "7780" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(env.Live, "plugins", scope));
+            File.Copy(typeof(ServerUpdateService).Assembly.Location, Path.Combine(folder.FullName, "Server_Qcha.dll"));
+            if (scope != "global")
+                File.WriteAllText(Path.Combine(env.Live, $"LabApi-{scope}.yml"), "plugin_paths: [$port]");
+        }
+        var plugins = env.Updater.Plugins();
+        Assert.Equal(3, plugins.Length);
+        Assert.All(plugins, p => Assert.Null(p.Error));
+        Assert.Equal("全局共享 · 主服、2服", Assert.Single(plugins, p => p.Global).Name);
+        Assert.Equal(new[] { "server3", "server4" }, plugins.Where(p => !p.Global).Select(p => p.Id).Order());
+    }
+
+    [Fact]
+    public async Task GlobalPluginIsListedOnceAndRejectsDuplicatePortInstall()
+    {
+        await using var env = Create(options =>
+        {
+            var game = options.Servers.First().ExecutablePath;
+            options.LabApiDirectory = Path.GetDirectoryName(game)!;
+            options.Servers.Add(new LocalServerDefinition { Id = "second", Name = "副服", ExecutablePath = game, GamePort = 7778 });
+        });
+        var managed = Directory.CreateDirectory(Path.Combine(env.Live, "SCPSL_Data", "Managed"));
+        File.WriteAllText(Path.Combine(managed.FullName, "LabApi.dll"), "");
+        void Install(string scope)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(env.Live, "plugins", scope));
+            File.Copy(typeof(ServerUpdateService).Assembly.Location, Path.Combine(folder.FullName, "Server_Qcha.dll"));
+        }
+        Install("global");
+        var shared = Assert.Single(env.Updater.Plugins());
+        Assert.True(shared.Global);
+        Assert.Null(shared.Error);
+        Assert.Contains("副服", shared.Name);
+        var plugin = Path.Combine(env.Live, "plugins", "global", "Server_Qcha.dll");
+        var source = Path.Combine(env.Root, "package");
+        Directory.CreateDirectory(Path.Combine(source, "dependencies"));
+        File.WriteAllText(Path.Combine(source, "dependencies", "0Harmony.dll"), "dependency");
+        File.WriteAllText(Path.Combine(source, "Server_Qcha.dll"), "replacement");
+        var changed = new List<(string Target, string? Backup)>();
+        ServerUpdateService.CopyPlugin(source, new(env.Live, plugin, true, "global", Path.Combine(env.Live, "dependencies", "global")), env.Root, changed);
+        Assert.Equal(2, changed.Count);
+        Assert.Equal("replacement", File.ReadAllText(plugin));
+        Assert.Equal("dependency", File.ReadAllText(Path.Combine(env.Live, "dependencies", "global", "0Harmony.dll")));
+        Assert.Equal(File.ReadAllBytes(typeof(ServerUpdateService).Assembly.Location),
+            File.ReadAllBytes(Path.Combine(env.Root, "plugin-backup", "global", "Server_Qcha.dll")));
+        Install("7777");
+        Assert.Contains(env.Updater.Plugins(), p => p.Error?.Contains("重复安装") == true);
+        Assert.All(env.Updater.Plugins(), p => Assert.NotNull(p.Error));
+        File.Copy(typeof(ServerUpdateService).Assembly.Location, plugin, true);
+        File.WriteAllText(Path.Combine(env.Live, "LabApi-7777.yml"), "plugin_paths:\n- $port\n");
+        var mixed = env.Updater.Plugins();
+        Assert.Equal(2, mixed.Length);
+        Assert.All(mixed, p => Assert.Null(p.Error));
+        Assert.Equal("全局共享 · 副服", Assert.Single(mixed, p => p.Global).Name);
+        Assert.Equal("main", Assert.Single(mixed, p => !p.Global).Id);
+        Install("team");
+        string Config(int port) => Path.Combine(env.Live, $"LabApi-{port}.yml");
+        const string team = "plugin_paths: [team]\ndependency_paths: [libs]";
+        File.WriteAllText(Config(7777), team);
+        File.WriteAllText(Config(7778), team);
+        var custom = Assert.Single(env.Updater.Plugins());
+        Assert.Equal("labapi:team", custom.Id);
+        Assert.Null(custom.Error);
+        File.WriteAllText(Config(7778), team.Replace("libs", "other"));
+        Assert.Contains("依赖目录不一致", Assert.Single(env.Updater.Plugins()).Error);
+        File.WriteAllText(Config(7778), "plugin_paths: [$port]\ndependency_paths: [libs]");
+        Install("7778");
+        Assert.All(env.Updater.Plugins(), p => Assert.Contains("同一依赖目录", p.Error));
+        File.WriteAllText(Config(7778), "plugin_paths: [");
+        var broken = env.Updater.Plugins();
+        Assert.Null(Assert.Single(broken, p => p.Id == "main").Error);
+        Assert.NotNull(Assert.Single(broken, p => p.Id == "second").Error);
+    }
+
     private static async Task<LocalUpdateStatus> WaitAsync(ServerUpdateService updater, Func<LocalUpdateStatus, bool> until, int seconds = 60)
     {
         LocalUpdateStatus? status = null;

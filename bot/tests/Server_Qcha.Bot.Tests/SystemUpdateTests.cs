@@ -6,6 +6,26 @@ namespace Server_Qcha.Bot.Tests;
 public class SystemUpdateTests
 {
     [Fact]
+    public void StableChannelOffersRollbackAndHonorsHostRequirement()
+    {
+        var stable = new ProductRelease("v2.4.3", false, false, []);
+        Assert.True(stable.Changes("2.4.4-beta.6"));
+        Assert.True(stable.Rollback("2.4.4-beta.6"));
+        Assert.False(stable.Changes("2.4.4"));
+        Assert.True(stable.RequiresHost("2.4.4-beta.6"));
+        string platform = OperatingSystem.IsWindows() ? "win" : "linux";
+        var next = new ProductRelease("v2.4.4", false, false,
+            [new($"Server_Qcha.Bot-v2.4.4-{platform}-x64.zip", "url", "Host >= v2.4.4-beta.7")]);
+        Assert.True(next.RequiresHost("2.4.4-beta.6"));
+        Assert.False(next.RequiresHost("2.4.4-beta.7"));
+        Assert.False(next.Rollback("2.4.4-beta.7"));
+        Assert.True(next.Rollback("2.4.5-beta.1"));
+        Assert.False(next.RequiresManualInstall("2.4.4-beta.7", "2.4.4-beta.7"));
+        Assert.True(next.RequiresManualInstall("2.4.4-beta.7", "2.4.5-beta.1"));
+        Assert.True(next.RequiresManualInstall("2.4.5-beta.1", "2.4.4-beta.7"));
+    }
+
+    [Fact]
     public void VersionOrder_StableFollowsBeta_AndBetaNumbersAreNumeric()
     {
         var sorted = new[] { "v2.4.4-beta.2", "v2.4.4-beta.10", "v2.4.4", "v2.4.5-beta.1" };

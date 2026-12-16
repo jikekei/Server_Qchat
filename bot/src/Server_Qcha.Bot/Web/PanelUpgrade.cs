@@ -7,6 +7,20 @@ namespace Server.Qcat.Web;
 internal static class PanelUpgrade
 {
     internal static string ErrorPath => Path.Combine(ReleasePackages.Root, "panel-error.txt");
+    internal sealed record Handoff(Guid Id, string Uri, string Token)
+    {
+        public async Task FinishAsync(bool commit)
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            client.DefaultRequestHeaders.Add("X-Daemon-Token", Token);
+            using var response = await client.PostAsync($"{Uri.TrimEnd('/')}/api/daemon/system/finish/{Id}?commit={commit}", null);
+            response.EnsureSuccessStatusCode();
+        }
+    }
+
+    private const string BaseVersion = "QCHA_PANEL_BASE_VERSION";
+    internal static string OriginalVersion => Environment.GetEnvironmentVariable(BaseVersion) ?? ReleasePackages.Version;
+    private const string Transaction = "QCHA_PANEL_TRANSACTION";
     private const string Ready = "QCHA_PANEL_READY";
     private const string Switch = "--qcha-switch-panel";
     private static string Executable(string folder) => Path.Combine(folder, ReleasePackages.Exe("Bot"));
@@ -14,22 +28,24 @@ internal static class PanelUpgrade
     public static string? WebRoot => File.Exists(Path.Combine(Folder, "wwwroot", "index.html"))
         ? Path.Combine(Folder, "wwwroot") : null;
 
-    private static Process Start(string folder, string[] args, string? ready = null)
+    private static Process Start(string folder, string[] args, string? ready = null, Handoff? handoff = null)
     {
         var info = new ProcessStartInfo(Executable(folder)) { UseShellExecute = false };
+        info.Environment[BaseVersion] = OriginalVersion;
+        if (handoff != null) info.Environment[Transaction] = System.Text.Json.JsonSerializer.Serialize(handoff);
         foreach (string arg in args) info.ArgumentList.Add(arg);
         if (ready != null) info.Environment[Ready] = ready;
         else info.Environment.Remove(Ready);
         return Process.Start(info)!;
     }
 
-    public static void Schedule(string folder, string version, IHostApplicationLifetime lifetime)
+    public static void Schedule(string folder, string version, IHostApplicationLifetime lifetime, Handoff? handoff)
     {
         if (!File.Exists(Executable(Folder)) || !File.Exists(Executable(folder)) ||
             !File.Exists(Path.Combine(folder, "wwwroot", "index.html")) ||
             !File.Exists(Path.Combine(folder, "runtime", "Server_Qcha.Bot.dll")))
             throw new IOException("请使用完整的自包含发布包");
-        Start(Folder, [Switch, Environment.ProcessId.ToString(), folder, version, .. Environment.GetCommandLineArgs().Skip(1)]).Dispose();
+        Start(Folder, [Switch, Environment.ProcessId.ToString(), folder, version, .. Environment.GetCommandLineArgs().Skip(1)], handoff: handoff).Dispose();
         lifetime.StopApplication();
     }
 
@@ -53,10 +69,17 @@ internal static class PanelUpgrade
             }
             return false;
         }
+        var handoff = Environment.GetEnvironmentVariable(Transaction) is { } data
+            ? System.Text.Json.JsonSerializer.Deserialize<Handoff>(data) : null;
+        Environment.SetEnvironmentVariable(Transaction, null);
         try
         {
             using var previous = Process.GetProcessById(int.Parse(args[1]));
-            if (!previous.WaitForExit(60000)) return true;
+            if (!previous.WaitForExit(60000))
+            {
+                if (handoff != null) await handoff.FinishAsync(false);
+                return true;
+            }
         }
         catch (ArgumentException) { }
         var ready = Path.Combine(ReleasePackages.Root, Guid.NewGuid() + ".ready");
@@ -73,6 +96,7 @@ internal static class PanelUpgrade
                     if (candidate.HasExited) break;
                     File.Delete(ErrorPath);
                     ReleasePackages.Activate("Bot", args[2]);
+                    if (handoff != null) await handoff.FinishAsync(true);
                     return true;
                 }
             }
@@ -81,7 +105,15 @@ internal static class PanelUpgrade
         catch (Exception ex)
         {
             if (candidate is { HasExited: false }) { candidate.Kill(); candidate.WaitForExit(); }
-            File.WriteAllText(ErrorPath, "上次面板更新已回退：" + ex.Message);
+            var message = "上次面板更新已回退：" + ex.Message;
+            try { ReleasePackages.Activate("Bot", Folder); }
+            catch (Exception marker) { message += "，恢复面板启动路径失败：" + marker.Message; }
+            if (handoff != null)
+            {
+                try { await handoff.FinishAsync(false); }
+                catch (Exception rollback) { message += "，守护端回退确认失败：" + rollback.Message; }
+            }
+            File.WriteAllText(ErrorPath, message);
             Start(Folder, args[4..]).Dispose();
             return true;
         }

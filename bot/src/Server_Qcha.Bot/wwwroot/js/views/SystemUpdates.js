@@ -22,21 +22,29 @@ export const SystemUpdates = {
       <div v-for="item in components" :key="item.id" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--el-border-color-lighter)">
         <strong style="min-width:120px">{{item.name}}</strong>
         <span style="flex:1">{{item.version || '未连接'}} <span v-if="item.update"> → {{data.tag}}</span></span>
-        <el-button :type="item.update ? 'primary' : 'default'" :disabled="busy || !item.update || item.disabled" @click="install(item.id)">
-          {{ item.update ? '更新' : data.tag && item.version ? '无需更新' : '待检查' }}
-        </el-button>
+        <span>{{ item.update ? (data.rollback ? '待切换' : '待更新') : data.tag && item.version ? (data.tag === 'v'+item.version ? '已是目标版本' : '无需更新') : '待检查' }}</span>
       </div>
+      <p v-if="!data.embedded" class="muted">守护进程 Host · {{data.host || '版本未知'}}{{data.hostRequired ? ' · 需手动更新' : ''}}</p>
+      <template v-if="data.webAvailable || data.daemonAvailable || data.hostRequired || data.rollback">
+        <template v-if="data.manual">
+          <el-alert type="warning" :closable="false" :title="(data.rollback ? '切回正式版需手动回退。' : '') + '请备份配置和数据，维护时停服，将完整包解压至新目录并迁移配置和数据（排除 data/system-updates）。在线玩家会断开。'" />
+          <el-link type="primary" :href="data.packageUrl">{{data.rollback ? '下载正式版并手动回退' : '下载完整发布包'}} · {{data.tag}}</el-link>
+        </template>
+        <el-button v-else type="primary" :disabled="busy" @click="install('system')">
+          {{data.rollback ? '切回正式版' : data.webAvailable && data.daemonAvailable ? '一起更新守护进程和面板' : data.webAvailable ? '更新 Web 运维面板' : '更新守护管理进程'}}
+        </el-button>
+      </template>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-top:20px">
         <strong>LabAPI 插件</strong>
         <el-button type="primary" plain :disabled="busy || !chosen.length" @click="install('plugin')">更新选中项 ({{chosen.length}})</el-button>
       </div>
-      <p class="muted">仅检测按端口安装的插件。运行中的游戏服将在空服或回合结束时重启，超时遵循 SteamCMD 更新设置。</p>
+      <p class="muted">共享插件只更新一次，请先停止所有共用服务器。按端口安装的游戏服将在空服或回合结束时重启，超时遵循 SteamCMD 更新设置。</p>
       <el-checkbox-group v-model="selected">
-        <div v-for="p in data.plugins" :key="p.id" style="padding:6px 0">
+        <div v-for="p in data.plugins" :key="p.id" class="plugin-update-row">
           <el-checkbox :value="p.id" :disabled="!selectable(p) || busy">{{p.name}}</el-checkbox>
           <span>{{p.current}} {{p.available ? ' → '+p.target : p.target && p.current ? ' · 无需更新' : p.current ? ' · 暂无匹配包' : ''}}</span>
           <el-button v-if="p.state==='pending'" link type="danger" @click="cancel(p.id)">取消等待</el-button>
-          <div v-if="p.error || p.state" class="muted" style="overflow-wrap:anywhere">{{p.error || p.detail || states[p.state] || p.state}}</div>
+          <div v-if="p.error || p.state" class="plugin-update-detail">{{p.error || p.detail || states[p.state] || p.state}}</div>
         </div>
       </el-checkbox-group>
       <p v-if="!data.plugins?.length" class="muted">暂无可检测的托管实例</p>
@@ -47,14 +55,14 @@ export const SystemUpdates = {
     const allowed = computed(() => ['servers.view','broadcast.send','players.kick','players.ban','round.control','server.control','audit.view','logging.manage','bot.manage','database.manage'].every(can));
     const visible = ref(false), data = ref({}), error = ref(''), selected = ref([]), checking = ref(false);
     const states = { queued:'已排队', pending:'等待空服或回合结束', applying:'正在替换文件', verifying:'正在检查启动状态' };
-    const selectable = p => p.available && !states[p.state];
+    const selectable = p => p.available && !p.error && !states[p.state];
     const chosen = computed(() => (data.value.plugins || []).filter(p => selectable(p) && selected.value.includes(p.id)).map(p => p.id));
     const busy = computed(() => checking.value || data.value.busy);
     const components = computed(() => [
       {id:'web', name:'Web 运维面板', version:data.value.current, update:data.value.webAvailable, disabled:data.value.embedded},
       ...data.value.embedded ? [] : [{id:'daemon', name:'守护管理进程', version:data.value.daemon, update:data.value.daemonAvailable}]
     ]);
-    const available = computed(() => components.value.some(c=>c.update) || data.value.plugins?.some(p=>p.available));
+    const available = computed(() => data.value.hostRequired || data.value.rollback || components.value.some(c=>c.update) || data.value.plugins?.some(p=>p.available));
     let timer;
     async function load(beta) {
       if (!allowed.value || checking.value) return;
@@ -74,7 +82,12 @@ export const SystemUpdates = {
       } catch(e) { ElMessage.error(e.message); }
     }
     async function install(component) {
-      const prompt = {web:'面板和 QQ 连接将短暂中断。游戏服继续运行，稍后请刷新页面并重新登录。', daemon:'新版通过连接检查后接管管理请求，Host 与游戏服继续运行。', plugin:'将更新选中的 LabAPI 插件。运行中的实例需要重启，超时切换可能使玩家掉线。'};
+      const prompt = {
+        system: (data.value.rollback ? '将切回正式版，请先备份配置和数据。' : '') + (data.value.daemonAvailable ? '先更新并验证守护管理进程。' : '') +
+          (data.value.webAvailable ? '面板切换会短暂中断 Web 和 QQ 连接，请稍后刷新并重新登录。' : '') + '游戏服继续运行。',
+        plugin: data.value.plugins?.some(p=>p.global && chosen.value.includes(p.id)) ? '请确认所有共用此插件的服务器（包括未托管的服务器）均已停止。将替换一次共享插件和依赖。选中的独立服按各自的重启策略更新。' :
+          '将更新选中的 LabAPI 插件。运行中的实例需要重启，超时切换可能使玩家掉线。'
+      };
       const request = {component,tag:data.value.tag,serverIds:component==='plugin'?chosen.value:[]};
       try { await ElMessageBox.confirm(prompt[component], '确认更新', {type:'warning'}); } catch { return; }
       try {

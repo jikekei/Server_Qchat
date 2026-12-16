@@ -344,6 +344,8 @@ api.MapPost("/system/install", (ComponentInstall request, ServerUpdateService up
         return Results.BadRequest();
     return host!.Install(request, updates, app.Lifetime.ApplicationStopping) ? Results.Ok() : Results.Conflict();
 });
+api.MapPost("/system/finish/{id:guid}", async (Guid id, bool commit) =>
+    await host!.FinishAsync(id, commit) ? Results.Ok() : Results.Conflict());
 api.MapPost("/system/restart", async (CancellationToken ct) =>
 {
     try

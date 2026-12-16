@@ -1095,3 +1095,33 @@ h4 {
     margin-left: 0;
   }
 }
+.plugin-update-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.plugin-update-row .el-checkbox {
+  height: auto;
+  max-width: 100%;
+  margin-right: 0;
+  white-space: normal;
+}
+
+.plugin-update-row .el-checkbox__label {
+  min-width: 0;
+  line-height: 1.55;
+}
+
+.plugin-update-detail {
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--qb-text-muted);
+  font-size: 13px;
+}

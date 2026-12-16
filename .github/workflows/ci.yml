@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, compat/scpsl-15-labapi]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -22,14 +22,13 @@ env:
 
 jobs:
   build-test:
-    name: Test (${{ matrix.os }}, ${{ matrix.flavor }})
+    name: Test (${{ matrix.os }}, LabAPI)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-        flavor: [EXILED, LabAPI]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,16 +39,31 @@ jobs:
       - name: Restore bot and tests
         run: dotnet restore bot/Server_Qcha.Bot.sln
       - name: Build bot and tests
-        run: dotnet build bot/Server_Qcha.Bot.sln -c Release --no-restore -p:PluginTcpFlavor=${{ matrix.flavor }}
+        run: dotnet build bot/Server_Qcha.Bot.sln -c Release --no-restore -p:PluginTcpFlavor=LabAPI
       - name: Test bot and plugin TCP implementations
-        run: dotnet test bot/Server_Qcha.Bot.sln -c Release --no-build -p:PluginTcpFlavor=${{ matrix.flavor }} --filter 'Category!=LiveDatabase' --logger 'trx;LogFileName=tests.trx' --results-directory TestResults
+        run: dotnet test bot/Server_Qcha.Bot.sln -c Release --no-build -p:PluginTcpFlavor=LabAPI --filter 'Category!=LiveDatabase' --logger 'trx;LogFileName=tests.trx' --results-directory TestResults
       - name: Build standalone daemon
         run: dotnet build bot/src/Server_Qcha.Daemon/Server_Qcha.Daemon.csproj -c Release
+      - name: Verify component versions and joint update rollback
+        shell: pwsh
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+          Logging__LogLevel__Default: Warning
+        run: |
+          $versions = foreach ($component in 'Bot','Daemon','LocalAdmin.Shared') {
+            [xml]$project = Get-Content "bot/src/Server_Qcha.$component/Server_Qcha.$component.csproj"
+            $project.Project.PropertyGroup.InformationalVersion
+          }
+          if ($versions.Count -ne 3 -or ($versions | Select-Object -Unique).Count -ne 1) { throw 'Component versions differ' }
+          $version = $versions[0]
+          if ($env:IS_TAG -eq 'true' -and $env:RELEASE_REF -ne "v$version") { throw 'Release tag must match InformationalVersion' }
+          dotnet run --project bot/tests/UpdateHandoff.SmokeTest -c Release -- (Resolve-Path bot/src/Server_Qcha.Daemon/bin/Release/net8.0).Path $version
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: tests-${{ matrix.os }}-${{ matrix.flavor }}
+          name: tests-${{ matrix.os }}-LabAPI
           path: TestResults/*.trx
           if-no-files-found: warn
           retention-days: 14

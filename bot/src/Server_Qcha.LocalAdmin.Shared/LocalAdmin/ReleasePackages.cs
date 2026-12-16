@@ -7,11 +7,31 @@ using System.Text.RegularExpressions;
 
 namespace Server.Qcat.LocalAdmin;
 
-public sealed record ReleaseAsset(string Name, [property: JsonPropertyName("browser_download_url")] string Url);
+public sealed record ReleaseAsset(string Name, [property: JsonPropertyName("browser_download_url")] string Url, string? Label = null);
 public sealed record ProductRelease([property: JsonPropertyName("tag_name")] string Tag, bool Draft,
     bool Prerelease, ReleaseAsset[] Assets)
 {
     public string Version => Tag.TrimStart('v');
+    public bool Rollback(string? current) => current?.Contains("-beta.") == true && !Prerelease &&
+        !Version.Contains("-beta.") && ReleasePackages.Order(Version) < ReleasePackages.Order(current);
+
+    public bool Changes(string? current) => current != null &&
+        (Rollback(current) || ReleasePackages.Order(Version) > ReleasePackages.Order(current));
+
+    public bool RequiresManualInstall(string? host, string basePanel) =>
+        RequiresHost(host) || ReleasePackages.Order(Version) < ReleasePackages.Order(basePanel);
+
+    public bool RequiresHost(string? host)
+    {
+        if (host == Version) return false;
+        if (host == null || ReleasePackages.Order(host) > ReleasePackages.Order(Version)) return true;
+        const string prefix = "Host >= ";
+        var label = Package?.Label;
+        if (label == null || !label.StartsWith(prefix, StringComparison.Ordinal)) return true;
+        var minimum = label[prefix.Length..];
+        return !ReleasePackages.Valid(minimum) || ReleasePackages.Order(host) < ReleasePackages.Order(minimum);
+    }
+
     public ReleaseAsset? Package => Assets.FirstOrDefault(a => a.Name ==
         $"Server_Qcha.Bot-{Tag}-{(OperatingSystem.IsWindows() ? "win" : "linux")}-x64.zip");
 

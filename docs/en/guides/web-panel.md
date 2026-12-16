@@ -57,9 +57,11 @@ To prevent an invalid config or crashing plugin from causing an endless restart 
 
 Administrators can open **系统更新** in the header. The panel checks GitHub Releases at startup and every six hours. Select stable or include beta releases, then confirm each installation. Upgrade the panel and daemon together during a maintenance window for the first installation.
 
+During a joint update, the Host retains the previous management process until the new panel starts. Failure or a three-minute confirmation timeout restores the previous worker. Compatible builds can switch back to stable directly. For an incompatible version or required Host replacement, stop all servers and back up settings and data. Extract the full package to a fresh directory and migrate settings and data excluding `data/system-updates`.
+
 The persistent Host keeps game processes and console connections alive while the management process switches versions. Updating the Host itself still requires downtime. In standalone mode a panel update briefly disconnects the web interface and QQ. Refresh and sign in again. Keep the original working directory and `data/system-updates`. Update embedded installations manually during maintenance.
 
-Select per-port LabAPI installations to download plugin files and restart at idle, round end or the configured SteamCMD timeout. Set `LocalAdmin:LabApiDirectory` on the host for a custom LabAPI root. Global installs require a manual update. Backups are stored under `data/system-updates/plugin-backup/<port>`.
+Select per-port LabAPI installations to download plugin files and restart at idle, round end or the configured SteamCMD timeout. Set `LocalAdmin:LabApiDirectory` on the host for a custom LabAPI root. The updater reads `plugin_paths` and `dependency_paths` from each `LabApi-<port>.yml`, including custom relative directories. Each shared DLL appears once. Stop all servers sharing it, including unmanaged instances, before updating. Resolve duplicate port installs or incompatible game builds first. Backups are stored under `data/system-updates/plugin-backup/<plugin-subdirectory>`.
 
 The **Server Processes** page displays daemon online state and PID, physical working-set memory, private bytes, formatted uptime, active threads, and the number of managed/running game servers. Administrators can start the daemon, stop it after a confirmation that all supervised servers will stop, restart the management process while keeping the game host running, or refresh its status.
 

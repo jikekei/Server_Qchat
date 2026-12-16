@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Server_Qcha.LocalAdmin.Shared/Server_Qcha.LocalAdmin.Shared.csproj" />
+    <Compile Include="../../src/Server_Qcha.Daemon/ManagementHost.cs" Link="ManagementHost.cs" />
+    <Compile Include="../../src/Server_Qcha.Bot/Web/PanelUpgrade.cs" Link="PanelUpgrade.cs" />
+  </ItemGroup>
+</Project>

@@ -73,6 +73,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           pattern: package-*
@@ -88,4 +92,19 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "$RELEASE_TAG" --draft
           fi
-          gh release upload "$RELEASE_TAG" dist/*.zip --clobber
+          minimum="$RELEASE_TAG"
+          while read -r tag; do
+            [[ "$tag" == "$RELEASE_TAG" ]] && continue
+            git diff --quiet -I '^[[:space:]]*<(InformationalVersion|Version|AssemblyVersion|FileVersion)>' "$tag" HEAD -- bot/src/Server_Qcha.Daemon bot/src/Server_Qcha.LocalAdmin.Shared server/TcpAuthEnvelope.cs shared/AdminFrame.cs || break
+            minimum="$tag"
+          done < <(git tag --merged HEAD --sort=-version:refname --list 'v[0-9]*')
+          gh release upload "$RELEASE_TAG" dist/Server_Qcha-LabAPI-*.zip --clobber
+          for package in dist/Server_Qcha.Bot-*.zip; do
+            gh release upload "$RELEASE_TAG" "$package#Host >= $minimum" --clobber
+          done
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[] | [.name,.label,.size] | @tsv' > "$RUNNER_TEMP/qcha-assets.tsv"
+          for runtime in win-x64 linux-x64; do
+            awk -F '\t' -v file="Server_Qcha.Bot-$RELEASE_TAG-$runtime.zip" -v label="Host >= $minimum" \
+              '$1 == file && $2 == label && $3 > 0 { found=1 } END { exit !found }' "$RUNNER_TEMP/qcha-assets.tsv"
+          done
+          test "$(grep -c '^Server_Qcha-LabAPI-.*[.]zip' "$RUNNER_TEMP/qcha-assets.tsv")" -eq 2
