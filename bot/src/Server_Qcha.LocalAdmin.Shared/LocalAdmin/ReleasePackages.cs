@@ -25,10 +25,10 @@ public sealed record ProductRelease([property: JsonPropertyName("tag_name")] str
     {
         if (host == Version) return false;
         if (host == null || ReleasePackages.Order(host) > ReleasePackages.Order(Version)) return true;
-        const string prefix = "Host >= ";
-        var label = Package?.Label;
-        if (label == null || !label.StartsWith(prefix, StringComparison.Ordinal)) return true;
-        var minimum = label[prefix.Length..];
+        if (Package is not { Label: { } label } package) return true;
+        var prefix = package.Name + " (Host >= ";
+        if (!label.StartsWith(prefix, StringComparison.Ordinal) || !label.EndsWith(')')) return true;
+        var minimum = label[prefix.Length..^1];
         return !ReleasePackages.Valid(minimum) || ReleasePackages.Order(host) < ReleasePackages.Order(minimum);
     }
 

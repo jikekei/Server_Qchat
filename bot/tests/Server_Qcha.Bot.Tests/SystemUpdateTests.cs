@@ -14,8 +14,12 @@ public class SystemUpdateTests
         Assert.False(stable.Changes("2.4.4"));
         Assert.True(stable.RequiresHost("2.4.4-beta.6"));
         string platform = OperatingSystem.IsWindows() ? "win" : "linux";
+        string file = $"Server_Qcha.Bot-v2.4.4-{platform}-x64.zip";
         var next = new ProductRelease("v2.4.4", false, false,
-            [new($"Server_Qcha.Bot-v2.4.4-{platform}-x64.zip", "url", "Host >= v2.4.4-beta.7")]);
+            [new(file, "url", $"{file} (Host >= v2.4.4-beta.7)")]);
+        var unlabeled = next with { Assets = [new(file, "url", "")] };
+        Assert.False(unlabeled.RequiresHost("2.4.4"));
+        Assert.True(unlabeled.RequiresHost("2.4.4-beta.7"));
         Assert.True(next.RequiresHost("2.4.4-beta.6"));
         Assert.False(next.RequiresHost("2.4.4-beta.7"));
         Assert.False(next.Rollback("2.4.4-beta.7"));
