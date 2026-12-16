@@ -501,7 +501,7 @@ public sealed class DaemonLocalAdminProvider : ILocalAdminProvider
                 return new DaemonStatusResult(
                     Online: false,
                     Status: "unresponsive",
-                    Version: "2.4.4-beta.6",
+                    Version: ReleasePackages.Version,
                     Pid: p.Id,
                     StartTime: p.StartTime,
                     UptimeSeconds: uptime,
@@ -522,7 +522,7 @@ public sealed class DaemonLocalAdminProvider : ILocalAdminProvider
         return new DaemonStatusResult(
             Online: false,
             Status: "offline",
-            Version: "2.4.4-beta.6",
+            Version: ReleasePackages.Version,
             Pid: null,
             StartTime: null,
             UptimeSeconds: 0,
