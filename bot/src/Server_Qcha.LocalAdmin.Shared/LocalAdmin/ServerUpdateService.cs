@@ -39,6 +39,7 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
 
     private const int MaxLogLines = 400;
     private static readonly Regex BuildIdPattern = new("\"buildid\"\\s+\"(\\d+)\"", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex AppIdErrorPattern = new(@"\bapp\s*['""]?(\d+)['""]?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>SteamCMD 在 Linux 上会输出 ANSI 控制序列（如 ESC[0m），写入日志前去掉。</summary>
     private static readonly Regex AnsiPattern = new(@"\x1B\[[0-9;?]*[A-Za-z]|\x1B[()][0-9A-Za-z]", RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -1292,27 +1293,90 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
         await _steamCmdLock.WaitAsync(ct);
         try
         {
-            var (exitCode, sawSuccess, errorLine) = await RunSteamCmdAsync(instance, job, targetDir, ct);
-            job.ExitCode = exitCode;
-
-            if (exitCode is null)
-                return (false, $"SteamCMD 运行超时（{Math.Clamp(_options.UpdateTimeoutMinutes, 1, 1440)} 分钟），已结束进程");
-            if (sawSuccess)
-                return (true, null);
-            if (errorLine is not null)
-                return (false, $"SteamCMD 报告错误（退出码 {exitCode}）：{errorLine}");
-            if (exitCode == 0)
+            // SteamCMD 偶尔会把旧的 appmanifest 留在 0x6 状态并以退出码 8 结束。
+            // 只在确认是这个特定错误时清理目标目录的下载元数据并重试一次；
+            // 暂存模式下不会触碰正在运行的线上目录。
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                Log(instance, job, "warn", "SteamCMD 退出码为 0，但未看到 “Success! App … fully installed” 提示，请自行核对输出");
-                return (true, null);
+                var (exitCode, sawSuccess, errorLine) = await RunSteamCmdAsync(instance, job, targetDir, ct);
+                job.ExitCode = exitCode;
+
+                if (exitCode is not null && exitCode != 0 && !sawSuccess &&
+                    IsStuckAppManifestError(errorLine, _options.SteamAppId) && attempt == 0 &&
+                    ResetStuckAppManifest(instance, job, targetDir))
+                {
+                    Log(instance, job, "warn",
+                        $"检测到 App {_options.SteamAppId} 的 Steam 状态为 0x6；已清理目标目录的 appmanifest 与未完成下载，正在重试一次");
+                    continue;
+                }
+
+                if (exitCode is null)
+                    return (false, $"SteamCMD 运行超时（{Math.Clamp(_options.UpdateTimeoutMinutes, 1, 1440)} 分钟），已结束进程");
+                if (sawSuccess)
+                    return (true, null);
+                if (errorLine is not null)
+                    return (false, $"SteamCMD 报告错误（退出码 {exitCode}）：{errorLine}");
+                if (exitCode == 0)
+                {
+                    Log(instance, job, "warn", "SteamCMD 退出码为 0，但未看到 “Success! App … fully installed” 提示，请自行核对输出");
+                    return (true, null);
+                }
+
+                return (false, $"SteamCMD 以非零退出码 {exitCode} 结束，更新可能未完成");
             }
 
-            return (false, $"SteamCMD 以非零退出码 {exitCode} 结束，更新可能未完成");
+            // 循环总会在成功或失败时返回；保留防御性返回以满足编译器和未来修改。
+            return (false, "SteamCMD 更新失败");
         }
         finally
         {
             _steamCmdLock.Release();
         }
+    }
+
+    private static bool IsStuckAppManifestError(string? errorLine, int appId)
+    {
+        if (errorLine is null || !errorLine.Contains("state is 0x6", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        Match match = AppIdErrorPattern.Match(errorLine);
+        return match.Success && match.Groups[1].Value == appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private bool ResetStuckAppManifest(LocalServerInstance instance, UpdateJob job, string targetDir)
+    {
+        string steamApps = Path.Combine(targetDir, "steamapps");
+        string manifest = Path.Combine(steamApps, $"appmanifest_{_options.SteamAppId}.acf");
+        string downloading = Path.Combine(steamApps, "downloading", _options.SteamAppId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        bool reset = false;
+
+        try
+        {
+            if (File.Exists(manifest))
+            {
+                File.Delete(manifest);
+                reset = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log(instance, job, "warn", $"无法清理 Steam 应用清单 {manifest}：{ex.Message}");
+        }
+
+        try
+        {
+            if (Directory.Exists(downloading))
+            {
+                Directory.Delete(downloading, recursive: true);
+                reset = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log(instance, job, "warn", $"无法清理 Steam 未完成下载 {downloading}：{ex.Message}");
+        }
+
+        return reset;
     }
 
     /// <returns>退出码（超时为 null）、是否看到成功提示、首个错误行。</returns>

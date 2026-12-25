@@ -668,6 +668,64 @@ public class ServerUpdateServiceTests
     }
 
     [Fact]
+    public async Task SteamCmdStuckAppState_RetriesAfterResettingManifest()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        const string script = """
+            #!/bin/bash
+            if [ -f "$2/steamapps/appmanifest_996560.acf" ]; then
+              echo "Error! App '996560' state is 0x6 after update job."
+              exit 8
+            fi
+            echo v2 > "$2/version.txt"
+            printf '"AppState"\\n{\\n\\t"buildid"\\t\\t"200"\\n}\\n' > "$2/steamapps/appmanifest_996560.acf"
+            echo "Success! App '996560' fully installed."
+            """;
+        await using var env = Create(steamScriptBody: script + "\\n");
+
+        var start = env.Updater.StartUpdate("main", null, "tester");
+        Assert.True(start.Success, start.Error);
+        var done = await WaitDoneAsync(env.Updater);
+
+        Assert.Equal("succeeded", done.State);
+        Assert.Equal("200", done.LiveBuildId);
+        Assert.Contains(done.Lines, line => line.Text.Contains("state is 0x6", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(done.Lines, line => line.Text.Contains("正在重试一次", StringComparison.Ordinal));
+        Assert.Equal("v2", File.ReadAllText(Path.Combine(env.Live, "version.txt")).Trim());
+        Assert.False(Directory.Exists(ServerUpdateService.StagingPathFor(env.Live)));
+    }
+
+    [Fact]
+    public async Task SteamCmdStuckAppState_FailureLeavesRunningServerAndLiveFilesUntouched()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+
+        const string script = """
+            #!/bin/bash
+            echo "Error! App '996560' state is 0x6 after update job."
+            exit 8
+            """;
+        await using var env = Create(steamScriptBody: script + "\\n");
+        await StartGameAsync(env);
+        int oldPid = env.Instance.GetStatus().ProcessId!.Value;
+
+        Assert.True(env.Updater.StartUpdate("main", null, "tester").Success);
+        var done = await WaitDoneAsync(env.Updater);
+
+        Assert.Equal("failed", done.State);
+        Assert.Equal(8, done.ExitCode);
+        Assert.Contains("state is 0x6", done.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(env.Instance.GetStatus().Running);
+        Assert.Equal(oldPid, env.Instance.GetStatus().ProcessId);
+        Assert.Equal("v1", File.ReadAllText(Path.Combine(env.Live, "version.txt")).Trim());
+        Assert.Equal("100", ServerUpdateService.ReadBuildId(env.Live, 996560));
+        Assert.False(Directory.Exists(ServerUpdateService.StagingPathFor(env.Live)));
+    }
+
+    [Fact]
     public async Task SteamCmdReportsError_FailsAndLeavesLiveUntouched()
     {
         if (OperatingSystem.IsWindows())
