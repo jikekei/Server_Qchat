@@ -54,5 +54,18 @@ try
 finally
 {
     Environment.CurrentDirectory = original;
-    work.Delete(true);
+    // On Windows, killing the management worker can return before its inherited
+    // working-directory handle is released. Retry only the cleanup, never the assertions.
+    for (int attempt = 0; ; attempt++)
+    {
+        try
+        {
+            if (Directory.Exists(work.FullName)) work.Delete(true);
+            break;
+        }
+        catch (IOException) when (OperatingSystem.IsWindows() && attempt < 40)
+        {
+            await Task.Delay(250);
+        }
+    }
 }

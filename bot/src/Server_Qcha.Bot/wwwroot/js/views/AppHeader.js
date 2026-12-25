@@ -44,7 +44,7 @@ export const AppHeader = {
             </svg>
           </div>
           <span>Qridge</span>
-          <span class="brand-ver">v2.4.4-beta.9</span>
+          <span class="brand-ver">v2.4.4-beta.10</span>
         </div>
 
         <div class="header-divider"></div>
