@@ -93,8 +93,13 @@ jobs:
             gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "$RELEASE_TAG" --draft
           fi
           minimum="$RELEASE_TAG"
+          reached_current=false
           while read -r tag; do
-            [[ "$tag" == "$RELEASE_TAG" ]] && continue
+            if [[ "$tag" == "$RELEASE_TAG" ]]; then
+              reached_current=true
+              continue
+            fi
+            [[ "$reached_current" == true ]] || continue
             git diff --quiet -I '^[[:space:]]*<(InformationalVersion|Version|AssemblyVersion|FileVersion)>' "$tag" HEAD -- bot/src/Server_Qcha.Daemon bot/src/Server_Qcha.LocalAdmin.Shared server/TcpAuthEnvelope.cs shared/AdminFrame.cs || break
             minimum="$tag"
           done < <(git tag --merged HEAD --sort=-version:refname --list 'v[0-9]*')
