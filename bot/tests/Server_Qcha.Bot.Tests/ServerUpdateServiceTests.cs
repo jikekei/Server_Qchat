@@ -680,10 +680,10 @@ public class ServerUpdateServiceTests
               exit 8
             fi
             echo v2 > "$2/version.txt"
-            printf '"AppState"\\n{\\n\\t"buildid"\\t\\t"200"\\n}\\n' > "$2/steamapps/appmanifest_996560.acf"
+            printf '"AppState"\n{\n\t"buildid"\t\t"200"\n}\n' > "$2/steamapps/appmanifest_996560.acf"
             echo "Success! App '996560' fully installed."
             """;
-        await using var env = Create(steamScriptBody: script + "\\n");
+        await using var env = Create(steamScriptBody: script + "\n");
 
         var start = env.Updater.StartUpdate("main", null, "tester");
         Assert.True(start.Success, start.Error);
@@ -708,7 +708,7 @@ public class ServerUpdateServiceTests
             echo "Error! App '996560' state is 0x6 after update job."
             exit 8
             """;
-        await using var env = Create(steamScriptBody: script + "\\n");
+        await using var env = Create(steamScriptBody: script + "\n");
         await StartGameAsync(env);
         int oldPid = env.Instance.GetStatus().ProcessId!.Value;
 
@@ -737,7 +737,7 @@ public class ServerUpdateServiceTests
             echo "Error! App '996560' state is 0x6 after update job."
             exit 8
             """;
-        await using var env = Create(steamScriptBody: script + "\\n");
+        await using var env = Create(steamScriptBody: script + "\n");
 
         Assert.True(env.Updater.StartUpdate("main", null, "tester").Success);
         var done = await WaitDoneAsync(env.Updater);
