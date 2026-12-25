@@ -8,12 +8,12 @@
     <Version>2.4.4</Version>
     <AssemblyVersion>2.4.4.0</AssemblyVersion>
     <FileVersion>2.4.4.0</FileVersion>
-    <InformationalVersion>2.4.4-beta.7</InformationalVersion>
+    <InformationalVersion>2.4.4-beta.8</InformationalVersion>
     <Product>Server_Qcha LocalAdmin Shared</Product>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <Compile Include="../../../server/TcpAuthEnvelope.cs" Link="Socket/TcpAuthEnvelope.cs" />
     <Compile Include="../../../shared/AdminFrame.cs" Link="GameAdmin/AdminFrame.cs" />
     <InternalsVisibleTo Include="Server_Qcha.Bot.Tests" />

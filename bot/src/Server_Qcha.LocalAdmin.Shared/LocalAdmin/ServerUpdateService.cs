@@ -1301,7 +1301,12 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
                 var (exitCode, sawSuccess, errorLine) = await RunSteamCmdAsync(instance, job, targetDir, ct);
                 job.ExitCode = exitCode;
 
-                if (exitCode is not null && exitCode != 0 && !sawSuccess &&
+                if (exitCode is null)
+                    return (false, $"SteamCMD 运行超时（{Math.Clamp(_options.UpdateTimeoutMinutes, 1, 1440)} 分钟），已结束进程");
+
+                // 进程退出码是最终结果。SteamCMD 偶尔会在失败前打印 Success!，
+                // 不能让这条提示覆盖非零退出码，否则会把不完整的暂存目录切到线上。
+                if (exitCode != 0 &&
                     IsStuckAppManifestError(errorLine, _options.SteamAppId) && attempt == 0 &&
                     ResetStuckAppManifest(instance, job, targetDir))
                 {
@@ -1310,19 +1315,18 @@ public sealed partial class ServerUpdateService : IHostedService, IDisposable
                     continue;
                 }
 
-                if (exitCode is null)
-                    return (false, $"SteamCMD 运行超时（{Math.Clamp(_options.UpdateTimeoutMinutes, 1, 1440)} 分钟），已结束进程");
-                if (sawSuccess)
-                    return (true, null);
-                if (errorLine is not null)
-                    return (false, $"SteamCMD 报告错误（退出码 {exitCode}）：{errorLine}");
-                if (exitCode == 0)
+                if (exitCode != 0)
                 {
-                    Log(instance, job, "warn", "SteamCMD 退出码为 0，但未看到 “Success! App … fully installed” 提示，请自行核对输出");
-                    return (true, null);
+                    if (errorLine is not null)
+                        return (false, $"SteamCMD 报告错误（退出码 {exitCode}）：{errorLine}");
+                    return (false, $"SteamCMD 以非零退出码 {exitCode} 结束，更新可能未完成");
                 }
 
-                return (false, $"SteamCMD 以非零退出码 {exitCode} 结束，更新可能未完成");
+                if (sawSuccess)
+                    return (true, null);
+
+                Log(instance, job, "warn", "SteamCMD 退出码为 0，但未看到 “Success! App … fully installed” 提示，请自行核对输出");
+                return (true, null);
             }
 
             // 循环总会在成功或失败时返回；保留防御性返回以满足编译器和未来修改。
